@@ -604,7 +604,6 @@ function playAudioFromFolder(key, fallbackFn, isIntro=false) {
   tryNext();
 }
 
-// Launch sequence: start music FIRST, then umingle_rizz.mp3 right after on launch (or on first gesture if browser blocks autoplay)
 window.addEventListener('load', () => {
   syncAudioUI();
   tryStartBgm().then(started => {
@@ -664,7 +663,6 @@ const SFX = {
   uiHover: () => playTone(660, 880, 0.04, 'triangle', 0.05),
   uiSelect: () => { playTone(523, 523, 0.06, 'triangle', 0.11); playTone(784, 1046, 0.14, 'triangle', 0.12, 0.05); },
   cssConfirm: () => {
-    // Classic Smash Bros "tshhh-shing" character confirmation burst!
     playBandNoise(0.22, 0.30, 4200, 0.9);
     playTone(1320, 1760, 0.09, 'triangle', 0.12);
     playTone(880, 1760, 0.14, 'sine', 0.10, 0.03);
@@ -745,7 +743,7 @@ const CHAR_DATA = {
     gravity: -0.0215, fallSpeed: -0.35, fastFall: -0.50,
     dmgMult: 1.26, airDmgMult: 0.55, kbMult: 1.18, speedMult: 0.72, rangeMult: 0.95,
     width: 0.78, scale: 1.0,
-    desc: 'WT 87 • #1 Ground Speed • Frame-1 Jab + Smash Armor • Aimed Multi-Catch Ring Rush!'
+    desc: 'WT 87 • #1 Ground Speed • Frame-1 Jab + High Corkscrew Recovery • Aimed Multi-Catch Ring Rush!'
   },
   hidekidocs: {
     name: 'hidekidocs', title: 'Umingle Date Hijacker', arch: 'Roy / Marth',
@@ -785,11 +783,11 @@ const CHAR_DATA = {
     gravity: -0.0185, fallSpeed: -0.30, fastFall: -0.44,
     dmgMult: 1.38, airDmgMult: 1.32, kbMult: 1.24, speedMult: 1.16, rangeMult: 1.08,
     width: 0.86, scale: 1.04,
-    desc: 'WT 116 (Super Heavy) • 1.38x Power • Boogie Bomb Lariat, Launch Pad & Twitch Ban Revenge!'
+    desc: 'WT 116 (Super Heavy) • 1.38x Power • 7-Second Live Fortnite Raid Wave & Twitch Ban Revenge!'
   },
   taterbtw: {
     name: 'TaderBTW', title: 'Allegation Archivist', arch: 'Robin',
-    color: '#f97316', hex: 0xf97316, fsCallout: 'DOCUMENTS DROPPED!',
+    color: '#f97316', hex: 0xf97316, fsCallout: '80-PAGE EXPOSED!',
     weight: 95, runSpeed: 0.118, groundAccel: 0.024, traction: 0.75,
     airSpeed: 0.120, airAccel: 0.014, jumpForce: 0.335, dJumpForce: 0.31,
     gravity: -0.0168, fallSpeed: -0.26, fastFall: -0.39,
@@ -838,6 +836,7 @@ const state = {
   impactFrameTimer: 0, impactScreenPos: { x: 0.5, y: 0.5 }, impactKill: false,
   countdown: 0, goTimer: 0, matchEndTimer: 0, winner: null,
   stage: null, stageAnim: null, fighters: [], projectiles: [], traps: [], launchPads: [], chickens: [],
+  fortniteRaids: [], raidCalloutTimer: 0,
   smashOrb: null, smashOrbTimer: 260, finalSmashCutscene: null,
   umingleChat: [], umingleChatCanvas: null, umingleChatTex: null
 };
@@ -861,6 +860,7 @@ const net = {
   roomCode: '',
   pendingClientEdges: makeEmptyEdges(),
   clientProjMeshes: new Map(),
+  clientRaidMeshes: new Map(),
   clientOrbMesh: null
 };
 
@@ -1525,27 +1525,32 @@ function makeExposedDocTexture(variant) {
 function makeUmingleOrbLogoTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const x = c.getContext('2d');
-  // Rich purple Umingle icon backdrop (matching reference!)
-  const bg = x.createLinearGradient(0, 0, 256, 256);
-  bg.addColorStop(0, '#7c3aed');
+  x.clearRect(0, 0, 256, 256);
+
+  // Circular clip so the Sprite renders as a clean glowing purple medallion!
+  x.save();
+  x.beginPath();
+  x.arc(128, 128, 114, 0, Math.PI * 2);
+  x.clip();
+
+  const bg = x.createLinearGradient(20, 20, 236, 236);
+  bg.addColorStop(0.0, '#9333ea');
   bg.addColorStop(0.55, '#6d28d9');
-  bg.addColorStop(1, '#4c1d95');
+  bg.addColorStop(1.0, '#4c1d95');
   x.fillStyle = bg; x.fillRect(0, 0, 256, 256);
 
-  // Subtle inner aura glow
-  const glow = x.createRadialGradient(128, 128, 12, 128, 128, 124);
-  glow.addColorStop(0, 'rgba(232, 121, 249, 0.35)');
+  const glow = x.createRadialGradient(128, 128, 12, 128, 128, 120);
+  glow.addColorStop(0, 'rgba(240, 171, 252, 0.36)');
   glow.addColorStop(1, 'rgba(76, 29, 149, 0)');
   x.fillStyle = glow; x.fillRect(0, 0, 256, 256);
 
-  // Iconic thick white chat bubble speech outline with bottom-left tail
-  x.save();
+  // Thick bright white Umingle speech-bubble outline with bottom-left tail
   x.strokeStyle = '#ffffff';
   x.lineWidth = 17;
   x.lineJoin = 'round';
   x.lineCap = 'round';
-  x.shadowColor = '#f0abfc';
-  x.shadowBlur = 16;
+  x.shadowColor = '#f5d0fe';
+  x.shadowBlur = 14;
   x.beginPath();
   x.moveTo(50, 198);
   x.lineTo(66, 162);
@@ -1561,6 +1566,14 @@ function makeUmingleOrbLogoTexture() {
     x.beginPath(); x.arc(dx, 128, 12.5, 0, Math.PI * 2); x.fill();
   });
   x.restore();
+
+  // Crisp glowing outer rim around the purple badge
+  x.strokeStyle = 'rgba(240, 171, 252, 0.92)';
+  x.lineWidth = 8;
+  x.beginPath();
+  x.arc(128, 128, 114, 0, Math.PI * 2);
+  x.stroke();
+
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
 }
 function makeUberEatsBoxTexture() {
@@ -1836,7 +1849,6 @@ function createFighterRig(charKey, targetScene=scene, includeShadowBlob=false) {
     const eyeSphere = new THREE.Mesh(new THREE.SphereGeometry(charKey==='ultradan' ? 0.054 : 0.042, 14, 12), eyeMat);
     eyeSphere.rotation.y = -Math.PI / 2; eyeSphere.scale.set(0.85, 1.05, 1.05); eyeGroup.add(eyeSphere);
 
-    // Purple Umingle Eye Glow overlay (activated when holding Smash Orb!)
     const eGlow = new THREE.Group();
     const egCore = new THREE.Mesh(new THREE.SphereGeometry(charKey==='ultradan' ? 0.056 : 0.044, 12, 10), eyeGlowCoreMat);
     egCore.scale.set(0.86, 1.06, 1.08);
@@ -1943,9 +1955,6 @@ function createFighterRig(charKey, targetScene=scene, includeShadowBlob=false) {
   }
   const armL = makeArm(-1), armR = makeArm(1);
 
-  // ========================================================
-  // CHARACTER-SPECIFIC ATTACK PROPS & VISUAL GADGETS
-  // ========================================================
   let boxingGloves = null, champBelt = null;
   let handheldPhone = null, roseProp = null, tetherLine = null, rizzAura = null;
   let flagBlade = null, balloonProp = null;
@@ -2178,9 +2187,8 @@ function createFighterRig(charKey, targetScene=scene, includeShadowBlob=false) {
   const shieldGroup = new THREE.Group(); shieldGroup.add(shieldMesh, shieldWire);
   shieldGroup.position.y = 0.95; shieldGroup.visible = false; root.add(shieldGroup);
 
-  // Rich Multi-Layer Umingle Purple Aura (when holding Final Smash!)
   const fsAura = new THREE.Group();
-  const auraShell = new THREE.Mesh(new THREE.SphereGeometry(0.82 * cData.scale, 18, 14), new THREE.MeshBasicMaterial({ color: 0x9333ea, transparent: true, opacity: 0.22, side: THREE.BackSide }));
+  const auraShell = new THREE.Mesh(new THREE.SphereGeometry(0.82 * cData.scale, 18, 14), new THREE.MeshBasicMaterial({ color: 0x9333ea, transparent: true, opacity: 0.22, side: THREE.BackSide, depthWrite: false }));
   auraShell.scale.set(1.0, 1.45, 0.9);
   auraShell.position.y = 1.05 * cData.scale;
   const auraRingA = new THREE.Mesh(new THREE.TorusGeometry(0.86 * cData.scale, 0.055, 8, 28), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.85 }));
@@ -3078,7 +3086,6 @@ function build3DStage(type) {
   const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(10, 28), new THREE.MeshBasicMaterial({ color: 0xfff8d6, transparent: true, opacity: 0.26, fog: false }));
   sunDisc.position.set(-18, 22, -75); bgGroup.add(sunDisc);
 
-  // Distant background horizon sea & deep chasm waterfalls strictly behind z = -22 and well below floating stage!
   const oceanPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(170, 68),
     new THREE.MeshStandardMaterial({ color: 0x286aa6, roughness: 0.22, metalness: 0.28 })
@@ -3526,29 +3533,22 @@ function updateVFX() {
 }
 
 // ============================================================
-// HIGH-AURA UMINGLE SMASH ORB ("YouMeLogo")
+// HIGH-AURA UMINGLE SMASH ORB (CRISP VISIBLE CHAT LOGO INSIDE!)
 // ============================================================
 function createSmashOrbMesh() {
   const g = new THREE.Group();
-  // Smooth glowing royal-purple crystal sphere
-  const core = new THREE.Mesh(
-    new THREE.SphereGeometry(0.46, 28, 22),
-    new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x7e22ce, emissiveIntensity: 1.05, roughness: 0.14, metalness: 0.3 })
-  );
-  // Crisp front & back Umingle logo medallions
-  const logoMat = new THREE.MeshBasicMaterial({ map: UMINGLE_ORB_TEX, transparent: true });
-  const discF = new THREE.Mesh(new THREE.CircleGeometry(0.43, 32), logoMat);
-  discF.position.z = 0.43;
-  const discB = new THREE.Mesh(new THREE.CircleGeometry(0.43, 32), logoMat);
-  discB.position.z = -0.43; discB.rotation.y = Math.PI;
 
-  // Outer translucent energy aura shell
+  // Crisp glowing purple Umingle speech-bubble logo Sprite right at center (ALWAYS visible!)
+  const coreSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: UMINGLE_ORB_TEX, transparent: true }));
+  coreSprite.scale.set(0.96, 0.96, 1);
+
+  // Translucent outer purple crystal aura sphere (depthWrite: false so logo inside is 100% clear!)
   const outerGlow = new THREE.Mesh(
-    new THREE.SphereGeometry(0.56, 22, 16),
-    new THREE.MeshBasicMaterial({ color: 0xd946ef, transparent: true, opacity: 0.26 })
+    new THREE.SphereGeometry(0.56, 24, 18),
+    new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.24, depthWrite: false })
   );
 
-  // Triple gyroscopic neon rings
+  // Triple gyroscopic neon rings orbiting the Umingle logo
   const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.042, 10, 28), new THREE.MeshBasicMaterial({ color: 0xf0abfc, transparent: true, opacity: 0.90 }));
   const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.032, 10, 28), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.78 }));
   ring2.rotation.x = Math.PI / 3;
@@ -3564,8 +3564,8 @@ function createSmashOrbMesh() {
     shards.add(sh);
   }
 
-  g.add(core, discF, discB, outerGlow, ring1, ring2, ring3, shards);
-  return { g, core, outerGlow, ring1, ring2, ring3, shards };
+  g.add(coreSprite, outerGlow, ring1, ring2, ring3, shards);
+  return { g, coreSprite, outerGlow, ring1, ring2, ring3, shards };
 }
 
 function animateSmashOrbVisuals(orbObj) {
@@ -3574,7 +3574,9 @@ function animateSmashOrbVisuals(orbObj) {
   orbObj.ring2.rotation.y += 0.08; orbObj.ring2.rotation.z -= 0.04;
   orbObj.ring3.rotation.x += 0.07; orbObj.ring3.rotation.y += 0.05;
   orbObj.shards.rotation.z -= 0.07; orbObj.shards.rotation.y += 0.04;
-  orbObj.outerGlow.scale.setScalar(1 + Math.sin(state.frame * 0.16) * 0.08);
+  const pulse = 1 + Math.sin(state.frame * 0.16) * 0.08;
+  orbObj.outerGlow.scale.setScalar(pulse);
+  orbObj.coreSprite.scale.set(0.95 * pulse, 0.95 * pulse, 1);
   if (state.frame % 3 === 0) {
     spawnPurpleAuraParticle(orbObj.g.position.x, orbObj.g.position.y - 0.55, 0.48, 0.02);
   }
@@ -3600,7 +3602,6 @@ function updateSmashOrb() {
   orb.vy += (Math.cos(state.frame * 0.048) * 0.003) + (3.4 - orb.y) * 0.001;
   orb.vx = Math.max(-0.075, Math.min(0.075, orb.vx)); orb.vy = Math.max(-0.06, Math.min(0.06, orb.vy));
   orb.x += orb.vx; orb.y += orb.vy; orb.mesh.position.set(orb.x, orb.y, 0);
-  orb.mesh.rotation.y = Math.sin(state.frame * 0.03) * 0.35;
   animateSmashOrbVisuals(orb);
   if (orb.life <= 0) { scene.remove(orb.mesh); state.smashOrb = null; }
 }
@@ -3619,7 +3620,7 @@ function damageSmashOrb(attacker, dmg) {
 }
 
 // ============================================================
-// DETAILED 3D MULTI-TARGET FINAL SMASH CINEMATICS
+// DETAILED 3D MULTI-TARGET FINAL SMASH CINEMATICS + 7s FORTNITE RAID
 // ============================================================
 function makeHingeScreenBgTexture() {
   const c = document.createElement('canvas'); c.width = 360; c.height = 640;
@@ -3761,23 +3762,117 @@ function createDetailedFortniteKid(idx) {
 
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.28, 6, 10), shirtMat); torso.position.y = 0.42;
   const badge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.38), new THREE.MeshBasicMaterial({ color: 0xffffff })); badge.position.y = 0.44;
-  [-0.08, 0.08].forEach(lx => {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.22, 4, 8), darkMat);
-    leg.position.set(lx, 0.14, 0); kid.add(leg);
-  });
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.22, 4, 8), darkMat); legL.position.set(-0.08, 0.14, 0);
+  const legR = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.22, 4, 8), darkMat); legR.position.set(0.08, 0.14, 0);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), skinMat); head.position.y = 0.78;
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.025, 6, 14, Math.PI), darkMat); band.position.y = 0.80;
   const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
   mic.rotation.z = Math.PI/3; mic.position.set(0.16, 0.72, 0.12);
   const chain = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 12), new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.9, roughness: 0.1 }));
   chain.rotation.x = Math.PI/2; chain.position.y = 0.56;
+  const pickGroup = new THREE.Group(); pickGroup.position.set(0.24, 0.55, 0.1);
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 6), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
-  shaft.position.set(0.24, 0.55, 0.1); shaft.rotation.x = 0.6;
+  shaft.rotation.x = 0.6;
   const pickHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.08), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-  pickHead.position.set(0.24, 0.78, 0.22);
+  pickHead.position.set(0, 0.23, 0.12);
+  pickGroup.add(shaft, pickHead);
 
-  kid.add(torso, badge, head, band, mic, chain, shaft, pickHead);
+  kid.add(torso, badge, legL, legR, head, band, mic, chain, pickGroup);
+  kid.userData = { legL, legR, pickGroup };
   return kid;
+}
+
+// Live 7-Second Left-to-Right Fortnite Raid Wave (Ultra Dan's Ultimate!)
+function launchFortniteRaidWave(f) {
+  state.raidCalloutTimer = 95;
+  state.shake = Math.max(state.shake, 0.35);
+  spawnShockRing(f.x, f.y + 1.0, 0xfacc15, 0.32, 16);
+  if (gameConfig.stage === 'umingle') pushUmingleChat('Ultra Dan', 'FORTNITE SQUAD RAID GO!! 🗣️⛏️', '#facc15');
+  state.fortniteRaids.push({
+    ownerId: f.id,
+    originX: f.x,
+    originY: f.y,
+    timer: 420, // 7 full seconds at 60fps!
+    kids: [],
+    hitCooldowns: {}
+  });
+}
+
+function updateFortniteRaids() {
+  for (let rIdx = state.fortniteRaids.length - 1; rIdx >= 0; rIdx--) {
+    const raid = state.fortniteRaids[rIdx];
+    const owner = state.fighters[raid.ownerId];
+    raid.timer--;
+
+    // Continuously spawn screaming Fortnite kids for ~6.2s so the stream crosses the screen cleanly over 7s!
+    if (raid.timer > 48 && raid.timer % 3 === 0) {
+      const kIdx = Math.floor(Math.random() * 12);
+      const mesh = createDetailedFortniteKid(kIdx);
+      const sx = raid.originX - 1.2 + (Math.random() - 0.5) * 1.4;
+      const sy = Math.max(-1.8, Math.min(5.8, raid.originY + (Math.random() - 0.36) * 5.2));
+      mesh.position.set(sx, sy, (Math.random() - 0.5) * 1.1);
+      mesh.rotation.y = Math.PI / 2; // Facing RIGHT (+X)!
+      scene.add(mesh);
+      raid.kids.push({
+        id: Math.random().toString(36).slice(2, 8),
+        kIdx,
+        mesh,
+        x: sx,
+        y: sy,
+        vx: 0.27 + Math.random() * 0.11,
+        vy: (Math.random() - 0.5) * 0.012,
+        phase: Math.random() * Math.PI * 2
+      });
+      if (raid.timer % 18 === 0) SFX.squeakerChirp();
+    }
+
+    // Decrement per-opponent hit cooldowns
+    for (const f of state.fighters) {
+      if (raid.hitCooldowns[f.id] > 0) raid.hitCooldowns[f.id]--;
+    }
+
+    // Move wave strictly left-to-right regardless of platforms/ground
+    for (let k = raid.kids.length - 1; k >= 0; k--) {
+      const kd = raid.kids[k];
+      kd.x += kd.vx;
+      kd.y += kd.vy + Math.sin(state.frame * 0.25 + kd.phase) * 0.018;
+      kd.mesh.position.set(kd.x, kd.y, kd.mesh.position.z);
+
+      // Animate pumping legs & pickaxe swing
+      const swing = Math.sin(state.frame * 0.55 + kd.phase);
+      if (kd.mesh.userData.legL) kd.mesh.userData.legL.rotation.x = swing * 0.85;
+      if (kd.mesh.userData.legR) kd.mesh.userData.legR.rotation.x = -swing * 0.85;
+      if (kd.mesh.userData.pickGroup) kd.mesh.userData.pickGroup.rotation.x = -0.3 + swing * 0.65;
+
+      // Hit any opponent touching the Fortnite kid stream!
+      for (const opp of state.fighters) {
+        if (opp.id === raid.ownerId || opp.state === 'dead') continue;
+        if ((raid.hitCooldowns[opp.id] || 0) > 0) continue;
+        if (Math.abs(kd.x - opp.x) < 0.72 && Math.abs(kd.y - (opp.y + 0.85)) < 1.05) {
+          raid.hitCooldowns[opp.id] = 16; // Can hit repeatedly every ~0.26s without instant 1-frame kill!
+          applyHit(owner, opp, {
+            dmg: 10,
+            bkb: 0.24,
+            kbg: 0.0034,
+            angleDeg: 28,
+            forceDir: 1, // Knocked strongly left-to-right!
+            heavy: true,
+            ignoreShield: false,
+            isFinalSmash: false
+          });
+        }
+      }
+
+      if (kd.x > 19.5) {
+        scene.remove(kd.mesh);
+        raid.kids.splice(k, 1);
+      }
+    }
+
+    if (raid.timer <= 0 && raid.kids.length === 0) {
+      state.fortniteRaids.splice(rIdx, 1);
+    }
+  }
 }
 
 function buildCutsceneProps(f, opps) {
@@ -3789,12 +3884,10 @@ function buildCutsceneProps(f, opps) {
   const leadOpp = opps[0] || null;
   let extra = {};
 
-  // Compute centroid of all caught opponents for multi-target framing!
   let cx = f.x + f.facing * 2.0, cy = f.y;
   if (opps.length > 0) {
     cx = opps.reduce((s, o) => s + o.x, 0) / opps.length;
     cy = opps.reduce((s, o) => s + o.y, 0) / opps.length;
-    // Cluster caught targets slightly around center so everyone fits cleanly inside the arena prop!
     opps.forEach((o, idx) => {
       if (opps.length > 1) {
         const off = (idx - (opps.length - 1) * 0.5) * 0.85;
@@ -3892,13 +3985,6 @@ function buildCutsceneProps(f, opps) {
       csGroup.add(ringGroup, starBurst); actors.push(starBurst);
       extra = { cx, cy };
       if (f.rig.boxingGloves) f.rig.boxingGloves.forEach(g => g.visible = true);
-    } else if (ck === 'ultradan') {
-      for (let i = 0; i < 18; i++) {
-        const kid = createDetailedFortniteKid(i);
-        kid.position.set(cx - 15 - i * 1.25, cy + 0.05 + (Math.random()-0.5)*0.4, (Math.random()-0.5)*1.8);
-        kid.rotation.y = Math.PI/2; csGroup.add(kid); actors.push(kid);
-      }
-      extra = { cx, cy };
     } else if (ck === 'taterbtw') {
       for (let i = 0; i < 28; i++) {
         const doc = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.2, 0.03), new THREE.MeshBasicMaterial({ map: i%2===0 ? DOC_TEX_A : DOC_TEX_B }));
@@ -4174,16 +4260,6 @@ function updateFinalSmashCutscene() {
       SFX.impactKill(); state.shake = 1.0; state.impactFrameTimer = 6; state.impactKill = true;
       opps.forEach(o => spawnMeleeBurst(o.x, o.y + 1.0, true, true, 0xfacc15));
     }
-  } else if (ck === 'ultradan' && opps.length > 0) {
-    cs.actors.forEach((kid, idx) => { kid.position.x += 0.44; kid.position.y = cy + Math.abs(Math.sin(state.frame * 0.45 + idx)) * 0.35; });
-    if (cs.timer % 6 === 0 && cs.timer > 18) {
-      SFX.squeakerChirp(); SFX.hitLight();
-      opps.forEach(o => {
-        spawnMeleeBurst(o.x + (Math.random()-0.5)*0.9, o.y + 0.5, false, false, 0xfacc15);
-        spawnShockRing(o.x, o.y + 0.2, 0xe2e8f0, 0.18, 10);
-      });
-      state.shake = 0.48;
-    }
   } else if (ck === 'taterbtw' && opps.length > 0) {
     cs.actors.forEach(d => { d.position.y -= 0.24; d.rotation.z += 0.12; d.rotation.y += 0.08; });
     if (cs.timer % 7 === 0 && cs.timer > 18) {
@@ -4253,18 +4329,21 @@ function clearDynamicWorld() {
   state.traps.forEach(t => { if (t.mesh) scene.remove(t.mesh); });
   state.launchPads.forEach(l => { if (l.mesh) scene.remove(l.mesh); });
   state.chickens.forEach(c => { if (c.mesh) scene.remove(c.mesh); });
+  state.fortniteRaids.forEach(r => { r.kids.forEach(k => { if (k.mesh) scene.remove(k.mesh); }); });
   for (let i = vfxList.length - 1; i >= 0; i--) {
     if (vfxList[i].mesh) scene.remove(vfxList[i].mesh);
   }
   vfxList.length = 0;
   net.clientProjMeshes.forEach(m => scene.remove(m)); net.clientProjMeshes.clear();
-  if (net.clientOrbMesh) { scene.remove(net.clientOrbMesh); net.clientOrbMesh = null; }
+  net.clientRaidMeshes.forEach(m => scene.remove(m)); net.clientRaidMeshes.clear();
+  if (net.clientOrbMesh) { scene.remove(net.clientOrbMesh.g); net.clientOrbMesh = null; }
   if (state.smashOrb) scene.remove(state.smashOrb.mesh);
   if (state.finalSmashCutscene) scene.remove(state.finalSmashCutscene.group);
   state.fighters = []; state.projectiles = []; state.traps = [];
-  state.launchPads = []; state.chickens = []; state.smashOrb = null; state.finalSmashCutscene = null;
+  state.launchPads = []; state.chickens = []; state.fortniteRaids = [];
+  state.smashOrb = null; state.finalSmashCutscene = null;
   state.stageAnim = null;
-  state.impactFrameTimer = 0; state.shake = 0; state.hitstop = 0;
+  state.impactFrameTimer = 0; state.shake = 0; state.hitstop = 0; state.raidCalloutTimer = 0;
 }
 
 function createFighter(id, charKey, spawnX, facing, isCPU=false) {
@@ -4428,6 +4507,9 @@ function startMove(f, moveName, dirOverride) {
     SFX.finalSmashActivate();
     spawnShockRing(f.x, f.y + 1.0, 0xc084fc, 0.25, 14);
     spawnMeleeBurst(f.x, f.y + 1.0, false, false, 0xd946ef);
+    if (f.charKey === 'ultradan') {
+      launchFortniteRaidWave(f);
+    }
     return;
   }
   if (moveName === 'sb') {
@@ -4464,7 +4546,6 @@ function getMoveData(f) {
 
   const arcCol = rizzBuff ? 0xf43f5e : s.hex;
 
-  // Authentic Smash Ultimate startup speeds (Johan = Frame-1 Little Mac jab, Luigi/Joker fast startups, Heavies heavier!)
   if (m === 'jab1') {
     const jStart = ck === '1800johan' ? 1 : (['rizzgum','nater4l','ametikin'].includes(ck) ? 2 : (['ultradan','boofy2x'].includes(ck) ? 5 : 3));
     const jDur = ck === '1800johan' ? 9 : (['rizzgum','nater4l'].includes(ck) ? 11 : 14);
@@ -4493,7 +4574,7 @@ function getMoveData(f) {
   if (m === 'uair')   return scaleM({ dur:21, start:4,  end:11, dmg:8.5,bkb:0.16, kbg:0.0026, ang:82,  rx:0.10, ry:1.65, rw:1.45, rh:1.20, arc:{r:1.05*rm, rot:1.57, c:ck==='nater4l'?0xf43f5e:0x93c5fd} });
   if (m === 'dair')   return scaleM({ dur:26, start:6,  end:16, dmg:11, bkb:0.17, kbg:0.0030, ang:(ck==='ametikin'||ck==='rizzgum'||ck==='boofy2x')?-80:-68, rx:0.0, ry:0.25, rw:1.15, rh:0.95, arc:{r:0.95*rm, rot:-1.57, c:arcCol} });
 
-  if (m === 'fs_startup') return { dur: ck === 'boofy2x' ? 28 : 22 };
+  if (m === 'fs_startup') return { dur: ck === 'ultradan' ? 16 : (ck === 'boofy2x' ? 28 : 22) };
 
   if (m === 'nb') {
     if (ck === 'nater4l')   return { dur:24 };
@@ -4513,7 +4594,7 @@ function getMoveData(f) {
     return { dur:24 };
   }
   if (m === 'ub') {
-    if (ck === '1800johan') return { dur:28, start:3, end:20, dmg:2.5, bkb:0.11, kbg:0.0016, ang:82, rx:0.45, ry:1.35, rw:1.05, rh:1.45, multi:4, finalDmg:6, finalBkb:0.21 };
+    if (ck === '1800johan') return { dur:30, start:3, end:25, dmg:2.5, bkb:0.11, kbg:0.0016, ang:82, rx:0.45, ry:1.35, rw:1.05, rh:1.45, multi:4, finalDmg:6, finalBkb:0.22 };
     if (ck === 'rizzgum')   return { dur:26, start:4, end:18, dmg:18, bkb:0.26, kbg:0.0044, ang:85, rx:0.35, ry:1.25, rw:1.05, rh:1.35, heavy:true };
     if (ck === 'ametikin')  return { dur:30, start:8, end:24, dmg:10, bkb:0.18, kbg:0.0028, ang:52, rx:0.25, ry:1.05, rw:1.3,  rh:1.3, heavy:true };
     if (ck === 'boofy2x')   return { dur:36, start:4, end:28, dmg:3,  bkb:0.10, kbg:0.0012, ang:75, rx:0.0,  ry:1.75, rw:1.3,  rh:0.75, multi:6 };
@@ -4543,7 +4624,6 @@ function createProjectileMesh(type, color=0x38bdf8) {
   }
   if (type === 'doc') return new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.04), new THREE.MeshBasicMaterial({ map: DOC_TEX_A }));
   if (type === 'bell') {
-    // Detailed 3D Discord Notification Bell + Red Unread Badge!
     const g = new THREE.Group();
     const bellMat = new THREE.MeshStandardMaterial({ color: 0x5865f2, emissive: 0x3b82f6, emissiveIntensity: 0.35, metalness: 0.45, roughness: 0.25 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.2 });
@@ -4557,7 +4637,6 @@ function createProjectileMesh(type, color=0x38bdf8) {
     clapper.position.y = -0.23;
     const topLoop = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 6, 12), goldMat);
     topLoop.position.y = 0.30;
-    // Glowing RED @Everyone notification dot!
     const redBadge = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
     redBadge.position.set(0.18, 0.19, 0.14);
     const whitePip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.03), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -4581,7 +4660,6 @@ function createProjectileMesh(type, color=0x38bdf8) {
     return g;
   }
   if (type === 'orb') {
-    // Rizzgum Shooting on Hard: glowing Wi-Fi plasma orb with curved signal arcs!
     const g = new THREE.Group();
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
     const arc1 = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.032, 6, 14, Math.PI), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
@@ -4610,6 +4688,16 @@ function updateFinalSmashStartup(f, inp) {
   const mf = f.moveFrame;
   const md = getMoveData(f);
 
+  if (ck === 'ultradan') {
+    // Ultra Dan strikes his summon flex while the 7-second Fortnite Raid wave streams across!
+    f.vx *= 0.6; f.vy = 0;
+    if (mf >= md.dur) {
+      f.state = f.grounded ? 'idle' : 'fall';
+      f.move = null; f.superArmor = false;
+    }
+    return;
+  }
+
   const checkBox = (x1, x2, y1, y2) => {
     const loX = Math.min(x1, x2), hiX = Math.max(x1, x2);
     for (const opp of state.fighters) {
@@ -4623,7 +4711,6 @@ function updateFinalSmashStartup(f, inp) {
   };
 
   if (ck === '1800johan') {
-    // Aimed Giga Mac Dash across stage catching ALL enemies touched!
     if (mf >= 4 && mf <= 16) {
       f.vx = f.facing * 0.44; f.vy = 0;
       if (mf % 2 === 0) spawnShockRing(f.x + f.facing*0.6, f.y + 1.0, 0x22c55e, 0.14, 7);
@@ -4631,7 +4718,6 @@ function updateFinalSmashStartup(f, inp) {
     } else f.vx *= 0.7;
     if (mf === 17 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'nater4l') {
-    // Aimed sweeping Hinge Swipe forward catching all opponents in front cone!
     if (mf >= 4 && mf <= 13) {
       f.vx = f.facing * 0.22; f.vy = 0;
       if (mf === 6) spawnSlashArc(f.x + f.facing*2.2, f.y + 1.0, f.facing, 0xf43f5e, 2.3, 0.1, 0.3, 12);
@@ -4639,7 +4725,6 @@ function updateFinalSmashStartup(f, inp) {
     } else f.vx *= 0.7;
     if (mf === 14 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'hidekidocs') {
-    // Aimed Blue-Flag Date Hijack Dash!
     if (mf >= 4 && mf <= 15) {
       f.vx = f.facing * 0.38; f.vy = 0;
       if (mf % 3 === 0) spawnSlashArc(f.x + f.facing*1.2, f.y + 1.0, f.facing, 0x38bdf8, 1.4, 0, 0.2, 8);
@@ -4647,7 +4732,6 @@ function updateFinalSmashStartup(f, inp) {
     } else f.vx *= 0.7;
     if (mf === 16 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'ametikin') {
-    // Aimed Crimson VC Sonic Laser Beam straight ahead!
     f.vx *= 0.5; f.vy = 0;
     if (mf === 5) {
       const beamMesh = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.6, 0.6), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85 }));
@@ -4657,7 +4741,6 @@ function updateFinalSmashStartup(f, inp) {
     if (mf >= 5 && mf <= 14) checkBox(f.x, f.x + f.facing * 7.8, f.y - 0.3, f.y + 2.4);
     if (mf === 15 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'rizzgum') {
-    // Aimed Wi-Fi 999ms Lag Wave ahead!
     f.vx *= 0.6; f.vy = 0;
     if (mf === 5) {
       const lagMesh = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 8, 22), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
@@ -4666,16 +4749,7 @@ function updateFinalSmashStartup(f, inp) {
     }
     if (mf >= 5 && mf <= 14) checkBox(f.x - 0.5, f.x + f.facing * 6.0, f.y - 0.5, f.y + 2.6);
     if (mf === 15 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
-  } else if (ck === 'ultradan') {
-    // Aimed Pro-Wrestler Gold-Chain Lariat Dash!
-    if (mf >= 4 && mf <= 16) {
-      f.vx = f.facing * 0.40; f.vy = 0;
-      if (mf % 2 === 0) spawnShockRing(f.x + f.facing*0.6, f.y + 1.0, 0xfacc15, 0.16, 8);
-      checkBox(f.x - 1.0, f.x + f.facing * 1.8, f.y - 0.3, f.y + 2.0);
-    } else f.vx *= 0.7;
-    if (mf === 17 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'taterbtw') {
-    // Aimed Exposed Dossier Trap Zone ahead!
     f.vx *= 0.6; f.vy = 0;
     if (mf === 5) {
       const zoneMesh = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.2, 0.6), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.42 }));
@@ -4685,7 +4759,6 @@ function updateFinalSmashStartup(f, inp) {
     if (mf >= 5 && mf <= 14) checkBox(f.x + f.facing * 0.3, f.x + f.facing * 6.8, f.y - 0.4, f.y + 2.6);
     if (mf === 15 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'joshtwoh') {
-    // Aimed Camera Flashbang Gate ahead!
     f.vx *= 0.6; f.vy = 0;
     if (mf === 5) {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(1.9, 6.2, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.62, side: THREE.DoubleSide }));
@@ -4696,7 +4769,6 @@ function updateFinalSmashStartup(f, inp) {
     if (mf >= 5 && mf <= 14) checkBox(f.x, f.x + f.facing * 6.5, f.y - 0.4, f.y + 2.6);
     if (mf === 15 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'boofy2x') {
-    // Aimed High-Leap Belly Earthquake Slam!
     if (mf === 2) { f.vy = 0.40; f.grounded = false; }
     if (mf >= 2 && mf <= 12) {
       if (inp.left) f.vx = Math.max(-0.22, f.vx - 0.03);
@@ -4715,7 +4787,6 @@ function updateFinalSmashStartup(f, inp) {
   }
 
   if (mf >= md.dur) {
-    // Whiffed Final Smash!
     spawnShockRing(f.x, f.y + 1.0, 0x94a3b8, 0.15, 10);
     f.state = f.grounded ? 'idle' : 'fall';
     f.move = null; f.superArmor = false;
@@ -4809,9 +4880,13 @@ function updateMove(f, inp) {
   if (f.move === 'ub') {
     if (ck === 'nater4l' && f.moveFrame === 4) { SFX.boing(); f.vy = 0.36; f.vx = f.facing*0.12; f.grounded = false; spawnSlashArc(f.x, f.y+1.6, f.facing, 0xf8fafc, 1.1, 1.5, 0, 10); }
     else if (ck === '1800johan') {
-      if (f.moveFrame === 3) { SFX.jump(); f.vy = 0.285; f.vx = f.facing*0.095; f.grounded = false; }
-      if (f.moveFrame === 18) spawnShockRing(f.x, f.y + 1.7, 0xfacc15, 0.15, 9);
-      if (f.moveFrame > 3) f.vy = Math.max(f.stats.fallSpeed, f.vy + f.stats.gravity*0.95);
+      if (f.moveFrame === 3) { SFX.jump(); f.vy = 0.405; f.vx = f.facing*0.115; f.grounded = false; }
+      if (f.moveFrame > 3 && f.moveFrame <= 22) {
+        if (inp.left) f.vx = Math.max(-0.15, f.vx - 0.010);
+        if (inp.right) f.vx = Math.min(0.15, f.vx + 0.010);
+      }
+      if (f.moveFrame === 23) spawnShockRing(f.x, f.y + 1.8, 0xfacc15, 0.16, 10);
+      if (f.moveFrame > 3) f.vy = Math.max(f.stats.fallSpeed, f.vy + f.stats.gravity * (f.vy > 0 ? 0.72 : 0.90));
     }
     else if (ck === 'hidekidocs') { if (f.moveFrame === 3) { SFX.boing(); f.vy = 0.34; f.grounded = false; } if (f.moveFrame > 3) { f.vy = Math.max(-0.07, f.vy - 0.008); if (inp.left) f.vx -= 0.015; if (inp.right) f.vx += 0.015; } }
     else if (ck === 'ametikin') {
@@ -4899,7 +4974,6 @@ function computeCPUInput(cpu) {
   const target = (state.smashOrb && diff >= 2 && Math.hypot(state.smashOrb.x-cpu.x, state.smashOrb.y-cpu.y) < 5.5) ? state.smashOrb : opp;
   const dist = target.x - cpu.x, adx = Math.abs(dist), dy = target.y - cpu.y;
 
-  // Ultimate use: aim toward opponent first!
   if (cpu.hasFinalSmash && bestD < 5.5 && Math.abs(opp.y - cpu.y) < 2.2) {
     if (diff >= 2 || Math.random() < 0.03) {
       if (opp.x < cpu.x) inp.left = true; else inp.right = true;
@@ -4908,9 +4982,8 @@ function computeCPUInput(cpu) {
     }
   }
 
-  // Off-stage recovery
   if (cpu.x < -hw + 0.3 || cpu.x > hw - 0.3) {
-    if (diff === 1 && Math.random() < 0.35) return inp; // Easy CPUs recover casually
+    if (diff === 1 && Math.random() < 0.35) return inp;
     if (cpu.x < 0) inp.right = true; else inp.left = true;
     if (cpu.y < 0.2) {
       if (cpu.jumpsLeft > 0 && cpu.vy < -0.02) inp.dedicatedJumpJust = true;
@@ -4920,7 +4993,6 @@ function computeCPUInput(cpu) {
   }
   if (cpu.state === 'ledge') { if (cpu.stateTimer > (diff === 1 ? 28 : 12)) inp.dedicatedJumpJust = true; return inp; }
 
-  // Easy CPU walks calmly with lots of breathing room and never shields or spams smashes
   if (diff === 1) {
     if (adx > 2.4 && state.frame % 4 < 2) { if (dist > 0) inp.right = true; else inp.left = true; }
     if (dy > 2.6 && cpu.grounded && Math.random() < 0.015) inp.dedicatedJumpJust = true;
@@ -5036,7 +5108,6 @@ function updateFighter(f, inp) {
       } else if (inp.specialJust) {
         didAction = true;
         if (f.hasFinalSmash && !(inp.up && !f.grounded)) {
-          // Aim left/right toward target and fire aimed Final Smash!
           const aimDir = inp.left ? -1 : (inp.right ? 1 : f.facing);
           startMove(f, 'fs_startup', aimDir);
         }
@@ -5086,7 +5157,6 @@ function checkCollisions(f, dropThrough, prevY=f.y) {
     }
   }
 
-  // Only block upper hull walls (y > -2.5) so players can safely cross underneath the floating Battlefield island!
   if (f.x > -hw - 0.34 && f.x < hw + 0.34 && f.y < -0.25 && f.y > -2.5) {
     if (f.y > -0.95 && f.x > -hw + 0.25 && f.x < hw - 0.25) {
       f.y = 0;
@@ -5127,7 +5197,6 @@ function triggerKOEffect(f) {
 }
 
 function checkBlastZones(f) {
-  // Top blast zone only KOs when launched (hitstun/tumble) at y > 20.0, OR extreme ceiling y > 28.0 (never dies just from high jumps!)
   const inLaunch = (f.state === 'hitstun' || f.state === 'tumble');
   const hitTop = (inLaunch && f.y > 20.0) || f.y > 28.0;
   if (f.x < -17.5 || f.x > 17.5 || hitTop || f.y < -11.5) {
@@ -5144,6 +5213,9 @@ function checkBlastZones(f) {
 
 function updateWorldObjects() {
   const st = state.stage;
+  if (state.raidCalloutTimer > 0) state.raidCalloutTimer--;
+  updateFortniteRaids();
+
   for (let i = state.projectiles.length - 1; i >= 0; i--) {
     const p = state.projectiles[i]; p.life--; p.vy += p.grav;
     if (p.homing) {
@@ -5227,12 +5299,20 @@ function updateWorldObjects() {
 // ============================================================
 function broadcastHostSnapshot() {
   if (!net.connected || net.role !== 'host' || net.guests.size === 0) return;
+  const raidKids = [];
+  for (const r of state.fortniteRaids) {
+    for (const kd of r.kids) {
+      raidKids.push({ id: kd.id, kIdx: kd.kIdx, x: +kd.x.toFixed(2), y: +kd.y.toFixed(2) });
+    }
+  }
   broadcastToAllGuests({
     type: 'snap',
     frame: state.frame,
     cd: state.countdown,
     go: state.goTimer,
     winId: state.winner ? state.winner.id : -1,
+    raidCt: state.raidCalloutTimer,
+    raids: raidKids,
     fs: state.finalSmashCutscene ? {
       ownerId: state.finalSmashCutscene.owner.id,
       oppIds: state.finalSmashCutscene.opps.map(o => o.id),
@@ -5265,6 +5345,7 @@ function applyHostSnapshot(snap) {
   }
   state.countdown = snap.cd;
   state.goTimer = snap.go;
+  if (typeof snap.raidCt === 'number') state.raidCalloutTimer = snap.raidCt;
 
   if (snap.winId >= 0 && !state.winner && state.fighters[snap.winId]) {
     state.winner = state.fighters[snap.winId];
@@ -5323,10 +5404,27 @@ function applyHostSnapshot(snap) {
       net.clientOrbMesh = { ...parts, g: parts.g }; scene.add(parts.g);
     }
     net.clientOrbMesh.g.position.set(snap.orb.x, snap.orb.y, 0);
-    net.clientOrbMesh.g.rotation.y = Math.sin(state.frame * 0.03) * 0.35;
     animateSmashOrbVisuals(net.clientOrbMesh);
   } else if (net.clientOrbMesh) {
     scene.remove(net.clientOrbMesh.g); net.clientOrbMesh = null;
+  }
+
+  // Sync live 7s Fortnite Raid kids on client
+  const activeRaidIds = new Set((snap.raids || []).map(r => r.id));
+  for (const [id, mesh] of net.clientRaidMeshes) {
+    if (!activeRaidIds.has(id)) { scene.remove(mesh); net.clientRaidMeshes.delete(id); }
+  }
+  for (const sr of (snap.raids || [])) {
+    let mesh = net.clientRaidMeshes.get(sr.id);
+    if (!mesh) {
+      mesh = createDetailedFortniteKid(sr.kIdx || 0);
+      mesh.rotation.y = Math.PI / 2;
+      scene.add(mesh); net.clientRaidMeshes.set(sr.id, mesh);
+    }
+    mesh.position.set(sr.x, sr.y, 0);
+    const swing = Math.sin(state.frame * 0.55);
+    if (mesh.userData.legL) mesh.userData.legL.rotation.x = swing * 0.85;
+    if (mesh.userData.legR) mesh.userData.legR.rotation.x = -swing * 0.85;
   }
 
   if (snap.fs && !state.finalSmashCutscene) {
@@ -5379,7 +5477,6 @@ function animateFighterRig(f) {
   r.shieldGroup.visible = f.state === 'shield';
   if (r.shieldGroup.visible) { r.shieldGroup.scale.setScalar(0.55 + (f.shieldHP / 100) * 0.5); r.shieldGroup.rotation.y += 0.04; }
 
-  // Multi-layered Umingle Purple Aura + Glowing Purple Eyes when Final Smash Ready!
   const hasFS = !!f.hasFinalSmash && f.state !== 'dead';
   r.fsAura.visible = hasFS;
   if (r.eyeGlowMeshes) {
@@ -5559,7 +5656,9 @@ function animateFighterRig(f) {
   else if (f.state === 'ledge') { hipsY = 0.68; shLX = -2.8; shRX = -2.8; elLX = -0.2; elRX = -0.2; hipLX = 0.2; hipRX = 0.2; }
   else if (isAtk) {
     if (m === 'fs_startup') {
-      if (ck === '1800johan' || ck === 'ultradan') {
+      if (ck === 'ultradan') {
+        torsoRotX = -0.35; shLX = -2.65; shLZ = 0.45; shRX = -2.65; shRZ = -0.45;
+      } else if (ck === '1800johan') {
         torsoRotX = 0.55; shRX = -1.75; elRX = -0.05; shLX = 0.7; hipLX = -0.7; hipRX = 0.7;
       } else if (ck === 'boofy2x') {
         hipsRotX = mf >= 13 ? Math.PI/2 : -0.35; shLX = -1.5; shLZ = 1.0; shRX = -1.5; shRZ = -1.0;
@@ -5835,122 +5934,87 @@ function animateFighterRig(f) {
       }
     }
 
-    // --- ALL-UNIQUE SMASH-AUTHENTIC AERIALS (NAIR, FAIR, BAIR, UAIR, DAIR) ---
     else if (m === 'nair') {
       if (ck === 'nater4l') {
-        // Joker spinning cartwheel knife-kick
         hipsRotZ = mf * 0.35; shRX = -1.55; shLX = 0.5; hipRX = -1.1; hipLX = 0.7;
       } else if (ck === '1800johan') {
-        // Little Mac lightning-fast chest punch
         torsoRotX = 0.25; shRX = -1.75; elRX = -0.15; shLX = -1.2; elLX = -1.6;
       } else if (ck === 'hidekidocs' || ck === 'taterbtw') {
-        // Roy / Robin double spinning sword slash!
         hipsRotY = mf * 0.45; shRX = -1.5; shRZ = -0.9; elRX = -0.05; shLX = 0.4;
       } else if (ck === 'ametikin') {
-        // Falco spinning body vortex
         hipsRotX = mf * 0.42; hipsRotZ = mf * 0.2; shLX = -1.2; shLZ = 0.9; shRX = -1.2; shRZ = -0.9;
       } else if (ck === 'rizzgum') {
-        // Classic Luigi flying sex-kick!
         torsoRotX = -0.45; hipRX = -1.55; kneeRX = 0.05; hipLX = -0.9; kneeLX = 1.6;
       } else if (ck === 'ultradan') {
-        // Incineroar fiery puff-out lariat
         torsoRotX = -0.22; shLX = -1.5; shLZ = 1.2; shRX = -1.5; shRZ = -1.2;
       } else if (ck === 'joshtwoh') {
-        // R.O.B. rapid rotor spin
         r.model.rotation.y += 0.62; shLX = -1.55; shLZ = 1.25; shRX = -1.55; shRZ = -1.25;
       } else {
-        // Boufy2x K. Rool belly armor starfish spin
         hipsRotX = mf * 0.26; torsoRotX = -0.25; shLX = -1.5; shLZ = 1.1; shRX = -1.5; shRZ = -1.1; hipLX = -0.4; hipRX = 0.4;
       }
     }
     else if (m === 'fair') {
       if (ck === 'nater4l') {
-        // Joker double snap-kick forward
         const k2 = mf > 8 ? 0.2 : 0;
         torsoRotX = -0.42; hipRX = -1.65 + k2; kneeRX = 0.05; hipLX = -0.7; kneeLX = 1.1;
       } else if (ck === '1800johan') {
-        // Downward clasped hammer fist
         torsoRotX = 0.55; shLX = -1.25; elLX = -0.15; shRX = -1.25; elRX = -0.15;
       } else if (ck === 'hidekidocs' || ck === 'taterbtw') {
-        // Overhead-to-down crescent sword slash
         torsoRotX = 0.25; shRX = -2.7 + Math.min(1, mf/10)*2.2; elRX = -0.08;
       } else if (ck === 'ametikin') {
-        // Spinning forward drill kick
         torsoRotX = -0.35; hipsRotZ = mf * 0.35; hipRX = -1.45; kneeRX = 0.1;
       } else if (ck === 'rizzgum') {
-        // Luigi vertical karate chop
         torsoRotX = 0.28; shRX = -2.6 + Math.min(1, mf/8)*1.7; elRX = -0.06;
       } else if (ck === 'ultradan') {
-        // Incineroar flying Big Boot!
         torsoRotX = -0.58; hipRX = -1.65; kneeRX = 0.05; shLX = -0.6; shRX = -0.6;
       } else if (ck === 'joshtwoh') {
-        // Double-hand Duck Hunt swat
         torsoRotX = 0.38; shLX = -1.65; shRX = -1.65; elLX = -0.15; elRX = -0.15;
       } else {
-        // Boufy2x massive double-foot dropkick forward!
         torsoRotX = -0.72; hipLX = -1.55; hipRX = -1.55; kneeLX = 0.05; kneeRX = 0.05; shLX = 0.6; shRX = 0.6;
       }
     }
     else if (m === 'bair') {
       if (ck === 'nater4l') {
-        // Joker horizontal snap back-kick
         torsoRotX = 0.52; torsoRotY = 0.4; hipRX = 1.55; kneeRX = 0.05; hipLX = -0.4; kneeLX = 0.8; shLX = -1.2;
       } else if (ck === '1800johan') {
-        // Spinning boxing backfist hook!
         torsoRotY = 1.15; torsoRotX = 0.25; shRX = -1.55; shRZ = -0.75; elRX = -0.2; shLX = -1.1; elLX = -1.5;
       } else if (ck === 'hidekidocs') {
-        // Roy turning reverse-grip back sword sweep!
         torsoRotY = 1.25; torsoRotX = 0.22; shRX = -1.55; shRZ = 0.45 - Math.min(1, mf/9)*1.3; elRX = -0.05;
       } else if (ck === 'ametikin') {
-        // Iconic Falco straight-back flying kick!
         torsoRotX = 0.72; hipRX = 1.65; kneeRX = 0.02; hipLX = -0.6; kneeLX = 1.2; shLX = -1.1; shRX = -1.1;
       } else if (ck === 'rizzgum') {
-        // Luigi horizontal double-heel dropkick behind!
         hipsRotX = -0.95; hipLX = 1.35; hipRX = 1.35; kneeLX = 0.05; kneeRX = 0.05; shLX = -1.5; shRX = -1.5;
       } else if (ck === 'ultradan') {
-        // Incineroar two-foot pro-wrestler flying dropkick backward!
         hipsRotX = -1.25; hipLX = 1.45; hipRX = 1.45; shLX = 0.6; shLZ = 0.8; shRX = 0.6; shRZ = -0.8;
       } else if (ck === 'taterbtw') {
-        // Robin fierce rear Levin Sword thrust!
         torsoRotY = 1.35; torsoRotX = 0.18; shRX = -1.65; elRX = -0.04; shLX = -1.2;
       } else if (ck === 'joshtwoh') {
-        // R.O.B. rocket thruster back blast!
         torsoRotX = 0.85; shLX = -0.9; shRX = -0.9; hipLX = 0.85; hipRX = 0.85;
       } else {
-        // Boufy2x King K. Rool heavy overhead meteor backhand slam!
         torsoRotY = 1.1; torsoRotX = 0.45; shRX = -2.6 + Math.min(1, mf/9)*1.8; elRX = -0.15;
       }
     }
     else if (m === 'uair') {
       if (ck === 'hidekidocs' || ck === 'taterbtw') {
-        // Overhead crescent sword sweep
         torsoRotX = -0.35; shRX = -2.9 + Math.sin(mf*0.35)*0.6; elRX = -0.08;
       } else if (ck === '1800johan') {
-        // Skyward boxing uppercut
         torsoRotX = -0.25; shRX = -3.0; elRX = -0.1; shLX = -1.1; elLX = -1.6;
       } else if (ck === 'boofy2x') {
-        // Skyward headbutt!
         hipsY = 0.96; headRotX = -0.55; shLX = 0.7; shRX = 0.7;
       } else if (ck === 'joshtwoh') {
-        // Spinning upward rotor
         hipsRotY = mf * 0.55; shLX = -2.5; shRX = -2.5;
       } else {
-        // Overhead flip kick
         hipsRotX = -mf * 0.34; hipRX = -1.6; kneeRX = 0.1;
       }
     }
     else if (m === 'dair') {
       if (ck === 'boofy2x') {
-        // Two-foot heavyweight meteor stomp!
         hipsY = 0.85; torsoRotX = 0.25; hipLX = -0.25; hipRX = -0.25; shLX = -1.8; shLZ = 0.8; shRX = -1.8; shRZ = -0.8;
       } else if (ck === 'ametikin' || ck === 'rizzgum') {
-        // Falco/Luigi spinning drill meteor stomp!
         r.model.rotation.y += 0.55; torsoRotX = 0.2; hipLX = -0.3; hipRX = 0.3;
       } else if (ck === 'hidekidocs' || ck === 'taterbtw') {
-        // Downward sword plunge / crescent cleave!
         torsoRotX = 0.65; shRX = -0.45; elRX = -0.05; hipLX = -0.4; kneeLX = 0.9;
       } else if (ck === '1800johan') {
-        // Downward meteor hammer punch
         torsoRotX = 0.72; shRX = -0.35; elRX = -0.1;
       } else {
         torsoRotX = 0.35; hipLX = 0.4; hipRX = 0.4; kneeLX = 0.1; kneeRX = 0.1;
@@ -6060,6 +6124,22 @@ function drawHUD() {
       hctx.lineWidth = state.impactKill ? 5 : 3;
       hctx.beginPath(); hctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1); hctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2); hctx.stroke();
     }
+    hctx.restore();
+  }
+
+  if (state.raidCalloutTimer > 0) {
+    const age = 95 - state.raidCalloutTimer;
+    const popScale = age < 8 ? (0.4 + (age / 8) * 0.72) : (age < 13 ? (1.12 - ((age-8)/5)*0.12) : 1.0);
+    hctx.save();
+    hctx.translate(W * 0.5, H * 0.15);
+    hctx.rotate(-0.045);
+    hctx.scale(popScale, popScale);
+    hctx.textAlign = 'center';
+    hctx.font = `italic 900 ${Math.min(78, Math.max(40, W * 0.056))}px sans-serif`;
+    hctx.lineWidth = 12; hctx.strokeStyle = '#000';
+    hctx.strokeText('FORTNITE RAID!!', 0, 0);
+    hctx.fillStyle = '#facc15';
+    hctx.fillText('FORTNITE RAID!!', 0, 0);
     hctx.restore();
   }
 
@@ -6238,6 +6318,7 @@ function tick() {
       for (const k in net.pendingClientEdges) net.pendingClientEdges[k] = false;
     }
     if (state.countdown <= 0) state.frame++;
+    if (state.raidCalloutTimer > 0) state.raidCalloutTimer--;
     if (state.winner) { state.matchEndTimer--; if (state.matchEndTimer <= 0) { showResults(); return; } }
     if (state.shake > 0) state.shake *= 0.82;
     if (state.finalSmashCutscene) updateFinalSmashCutscene();
