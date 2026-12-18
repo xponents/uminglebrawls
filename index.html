@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>UMINGLE BRAWLS: ULTIMATE</title>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
   body {
@@ -57,19 +58,19 @@
   }
   #cssOverlay * { pointer-events: auto; }
   .css-topbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 7px; flex-wrap: wrap;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
     background: linear-gradient(90deg, #0f172a, #1e293b, #0f172a);
-    border: 2px solid #facc15; border-radius: 8px; padding: 6px 12px;
+    border: 2px solid #facc15; border-radius: 8px; padding: 6px 10px;
     box-shadow: 0 6px 24px rgba(0,0,0,0.75);
   }
   .css-banner-title {
-    background: #facc15; color: #111827; font-size: 15px; font-weight: 900; font-style: italic;
-    padding: 4px 14px; border-radius: 4px; transform: skewX(-12deg); letter-spacing: 1px;
+    background: #facc15; color: #111827; font-size: 14px; font-weight: 900; font-style: italic;
+    padding: 4px 12px; border-radius: 4px; transform: skewX(-12deg); letter-spacing: 1px;
   }
   .css-bar-group {
     display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
     background: rgba(255,255,255,0.06); padding: 4px 7px; border-radius: 6px;
-    font-size: 11px; font-weight: 800; color: #e2e8f0;
+    font-size: 10.5px; font-weight: 800; color: #e2e8f0;
   }
   button.m-btn {
     cursor: pointer; border: 1.5px solid #475569; border-radius: 4px; padding: 4px 8px;
@@ -78,6 +79,9 @@
   }
   button.m-btn:hover { background: #334155; color: #fff; }
   button.m-btn.active { background: #ef4444; border-color: #fef08a; color: #fff; box-shadow: 0 0 12px rgba(239,68,68,0.65); }
+  button.m-btn.online-btn { background: #2563eb; border-color: #93c5fd; color: #fff; }
+  button.m-btn.online-btn.connected { background: #16a34a; border-color: #86efac; }
+  button.m-btn.audio-btn { background: #7c3aed; border-color: #ddd6fe; color: #fff; }
 
   .css-roster-area { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; }
   .roster-grid {
@@ -124,6 +128,7 @@
     box-shadow: 0 4px 24px rgba(239, 68, 68, 0.7); transition: 0.12s;
   }
   .fight-btn:hover { transform: skewX(-10deg) scale(1.06); }
+  .fight-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .hover-info-strip { font-size: 11.5px; color: #e2e8f0; font-weight: 700; text-align: right; max-width: 520px; }
   .hover-info-strip b { color: #fde047; }
 
@@ -144,6 +149,55 @@
   }
   .slot-cname { font-size: clamp(13px, 1.5vw, 20px); font-weight: 900; font-style: italic; text-transform: uppercase; text-shadow: 0 2px 4px #000; }
   .slot-sub { font-size: 10px; font-weight: 800; color: #cbd5e1; text-transform: uppercase; }
+
+  /* ONLINE P2P & AUDIO OPTIONS MODALS */
+  #onlineModal, #audioModal {
+    position: absolute; inset: 0; z-index: 32;
+    background: rgba(5, 7, 16, 0.86); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #audioModal { z-index: 36; }
+  .online-box, .audio-box {
+    width: min(490px, 92vw); background: #0f172a; border: 3px solid #3b82f6;
+    border-radius: 14px; padding: 22px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+  }
+  .audio-box { border-color: #a855f7; }
+  .online-box h2, .audio-box h2 { font-size: 24px; font-style: italic; margin-bottom: 6px; color: #fde047; }
+  .online-box p, .audio-box p { font-size: 12.5px; color: #cbd5e1; margin-bottom: 16px; line-height: 1.45; }
+  .code-pill {
+    font-size: 32px; font-weight: 900; letter-spacing: 6px; color: #4ade80;
+    background: #020617; border: 2px dashed #22c55e; border-radius: 8px;
+    padding: 10px; margin: 10px 0 14px; user-select: text;
+  }
+  .join-row { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
+  .join-input {
+    width: 145px; padding: 8px 12px; font-size: 18px; font-weight: 900; text-align: center;
+    background: #020617; color: #fff; border: 2px solid #475569; border-radius: 6px; letter-spacing: 3px;
+  }
+  .online-status { font-size: 13px; font-weight: 800; color: #93c5fd; min-height: 20px; margin: 8px 0 14px; }
+
+  .audio-row {
+    background: rgba(2, 6, 23, 0.72); border: 2px solid #334155; border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 12px; text-align: left;
+  }
+  .audio-row-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; font-weight: 900; letter-spacing: 0.6px; margin-bottom: 8px;
+  }
+  .audio-controls { display: flex; align-items: center; gap: 10px; }
+  .audio-slider {
+    flex: 1; -webkit-appearance: none; appearance: none; height: 10px; border-radius: 999px;
+    background: #1e293b; border: 1px solid #475569; outline: none; cursor: pointer;
+  }
+  .audio-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%;
+    background: #fde047; border: 3px solid #fff; cursor: pointer; box-shadow: 0 0 10px rgba(250,204,21,0.75);
+  }
+  .audio-slider.sfx-slider::-webkit-slider-thumb {
+    background: #f43f5e; box-shadow: 0 0 10px rgba(244,63,94,0.8);
+  }
+  .audio-pct { min-width: 44px; text-align: right; font-size: 14px; font-weight: 900; color: #fde047; }
 
   #topQuickBar { position: absolute; top: 10px; right: 12px; z-index: 8; display: flex; gap: 8px; }
   .mini-btn {
@@ -168,6 +222,7 @@
 
   <!-- 1. SMASH ULTIMATE 3D GROUP ARTWORK TITLE SCREEN -->
   <div id="titleOverlay" onclick="enterCSS()">
+    <button class="mini-btn" style="position:absolute;top:16px;right:18px;z-index:28;padding:9px 14px;font-size:12px;border-color:#c084fc;background:rgba(15,23,42,0.92);" onclick="event.stopPropagation(); openAudioModal();">🔊 Audio / Music</button>
     <div class="ult-logo-box">
       <div class="ult-smash-emblem"></div>
       <div class="ult-super">UMINGLE</div>
@@ -185,7 +240,8 @@
       <div class="css-bar-group">
         <span>MODE:</span>
         <button id="btn1P" class="m-btn active" onclick="setMode('1p')">1P + CPUs</button>
-        <button id="btn2P" class="m-btn" onclick="setMode('2p')">2P + CPUs</button>
+        <button id="btn2P" class="m-btn" onclick="setMode('2p')">2P Local</button>
+        <button id="btnOnline" class="m-btn online-btn" onclick="openOnlineModal()">🌐 Online P2P</button>
       </div>
 
       <div class="css-bar-group">
@@ -202,7 +258,7 @@
 
       <div class="css-bar-group">
         <span>STAGE:</span>
-        <button id="btnBF" class="m-btn active" onclick="setStage('battlefield')">Battlefield Arena</button>
+        <button id="btnBF" class="m-btn active" onclick="setStage('battlefield')">Battlefield</button>
         <button id="btnFD" class="m-btn" onclick="setStage('umingle')">Umingle Live</button>
       </div>
 
@@ -214,8 +270,9 @@
       </div>
 
       <div class="css-bar-group">
-        <button id="btnSmashOrb" class="m-btn active" onclick="toggleSmashOrb()">Smash Orb: ON</button>
+        <button id="btnSmashOrb" class="m-btn active" onclick="toggleSmashOrb()">Orb: ON</button>
         <button id="btnTapJumpMenu" class="m-btn active" onclick="toggleTapJump()">Tap Jump: ON</button>
+        <button id="btnAudioMenu" class="m-btn audio-btn" onclick="openAudioModal()">🔊 Audio</button>
       </div>
     </div>
 
@@ -225,7 +282,7 @@
 
     <div class="css-action-strip">
       <div class="slot-picker-pills" id="slotPickerPills"></div>
-      <button class="fight-btn" onclick="startGame()">READY TO FIGHT!</button>
+      <button class="fight-btn" id="fightBtn" onclick="startGame()">READY TO FIGHT!</button>
       <div class="hover-info-strip" id="hoverInfoStrip">
         <b>P1:</b> A/D Move • Space/W Jump • J Atk • K Spec (or Ultimate!) • L Shield • U Smash
       </div>
@@ -234,8 +291,71 @@
     <div class="css-slots-row" id="cssSlotsRow"></div>
   </div>
 
+  <!-- ONLINE P2P MODAL -->
+  <div id="onlineModal" class="hidden">
+    <div class="online-box">
+      <h2>🌐 ONLINE P2P BRAWL</h2>
+      <p>Works directly on GitHub Pages via WebRTC! Host creates a 4-digit room code; friend joins from their browser.</p>
+
+      <div style="display:flex;gap:10px;justify-content:center;margin-bottom:10px;">
+        <button class="m-btn online-btn" style="padding:8px 16px;font-size:12px;" onclick="hostOnlineMatch()">HOST ROOM</button>
+        <button class="m-btn" style="padding:8px 14px;font-size:12px;" onclick="disconnectOnline()">DISCONNECT</button>
+      </div>
+
+      <div id="hostCodeBox" class="hidden">
+        <div style="font-size:11px;color:#94a3b8;">SHARE THIS ROOM CODE:</div>
+        <div class="code-pill" id="hostCodeText">----</div>
+      </div>
+
+      <div class="join-row">
+        <input type="text" id="joinCodeInput" class="join-input" maxlength="4" placeholder="CODE" />
+        <button class="m-btn active" style="padding:8px 18px;font-size:13px;" onclick="joinOnlineMatch()">JOIN</button>
+      </div>
+
+      <div class="online-status" id="onlineStatus">Not connected (Offline mode)</div>
+      <button class="m-btn" style="padding:7px 20px;" onclick="closeOnlineModal()">CLOSE</button>
+    </div>
+  </div>
+
+  <!-- SOUND & MUSIC OPTIONS MODAL -->
+  <div id="audioModal" class="hidden" onclick="if(event.target===this) closeAudioModal()">
+    <div class="audio-box">
+      <h2>🎛️ SOUND & MUSIC MENU</h2>
+      <p>Dial in your background music (audio/bgm.mp3) and sound effect volumes separately. Preferences save automatically.</p>
+
+      <div class="audio-row">
+        <div class="audio-row-head">
+          <span style="color:#c084fc;">🎵 BACKGROUND MUSIC</span>
+          <span class="audio-pct" id="musicVolPct">65%</span>
+        </div>
+        <div class="audio-controls">
+          <button id="btnMuteMusic" class="m-btn" style="min-width:36px;" onclick="toggleMusicMute()">🔊</button>
+          <input type="range" id="musicVolSlider" class="audio-slider" min="0" max="100" value="65" oninput="onMusicSliderInput(this.value)" />
+        </div>
+      </div>
+
+      <div class="audio-row">
+        <div class="audio-row-head">
+          <span style="color:#fda4af;">💥 SOUND EFFECTS & VOICES</span>
+          <span class="audio-pct" id="sfxVolPct" style="color:#fda4af;">85%</span>
+        </div>
+        <div class="audio-controls">
+          <button id="btnMuteSfx" class="m-btn" style="min-width:36px;" onclick="toggleSfxMute()">🔊</button>
+          <input type="range" id="sfxVolSlider" class="audio-slider sfx-slider" min="0" max="100" value="85" oninput="onSfxSliderInput(this.value)" />
+          <button class="m-btn active" style="padding:5px 10px;" onclick="testSfxVolume()">TEST</button>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+        <button class="m-btn" style="padding:8px 16px;font-size:12px;" onclick="resetAudioDefaults()">RESET DEFAULTS</button>
+        <button class="m-btn active" style="padding:8px 26px;font-size:12px;background:#7c3aed;border-color:#ddd6fe;" onclick="closeAudioModal()">DONE</button>
+      </div>
+    </div>
+  </div>
+
   <!-- IN-GAME QUICK BAR -->
   <div id="topQuickBar" class="hidden">
+    <button class="mini-btn" style="border-color:#c084fc;" onclick="openAudioModal()">🔊 Audio</button>
     <button class="mini-btn" id="btnTapJumpHUD" onclick="toggleTapJump()">Tap Jump: ON</button>
     <button class="mini-btn" onclick="backToMenu()">Fighter Select</button>
   </div>
@@ -245,7 +365,7 @@
     <h1 id="winnerTitle">1800JOHAN WINS!</h1>
     <div id="resultsStats"></div>
     <div style="display:flex;gap:14px;">
-      <button class="fight-btn" onclick="startGame()">REMATCH</button>
+      <button class="fight-btn" id="rematchBtn" onclick="startGame()">REMATCH</button>
       <button class="m-btn" style="padding:13px 26px;font-size:14px;border-radius:999px;" onclick="backToMenu()">CHARACTER SELECT</button>
     </div>
   </div>
@@ -253,25 +373,234 @@
 
 <script>
 // ============================================================
-// PROCEDURAL WEB AUDIO ENGINE
+// AUDIO SETTINGS, BGM.MP3 PLAYER & SEPARATE SFX ROUTING
 // ============================================================
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let actx = null;
-function initAudio() {
-  if (!actx) actx = new AudioCtx();
-  if (actx.state === 'suspended') actx.resume();
+let sfxGain = null;
+
+const audioSettings = {
+  music: 0.65,
+  sfx: 0.85,
+  musicMuted: false,
+  sfxMuted: false
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem('umingleBrawlsAudio') || 'null');
+  if (saved) {
+    if (typeof saved.music === 'number') audioSettings.music = Math.max(0, Math.min(1, saved.music));
+    if (typeof saved.sfx === 'number') audioSettings.sfx = Math.max(0, Math.min(1, saved.sfx));
+    if (typeof saved.musicMuted === 'boolean') audioSettings.musicMuted = saved.musicMuted;
+    if (typeof saved.sfxMuted === 'boolean') audioSettings.sfxMuted = saved.sfxMuted;
+  }
+} catch (e) {}
+
+function saveAudioSettings() {
+  try { localStorage.setItem('umingleBrawlsAudio', JSON.stringify(audioSettings)); } catch (e) {}
 }
+
+function getEffectiveMusicVol() { return audioSettings.musicMuted ? 0 : audioSettings.music; }
+function getEffectiveSfxVol() { return audioSettings.sfxMuted ? 0 : audioSettings.sfx; }
+
+const bgmAudio = new Audio('audio/bgm.mp3');
+bgmAudio.loop = true;
+bgmAudio.preload = 'auto';
+let bgmStarted = false;
+let bgmFailed = false;
+bgmAudio.addEventListener('error', () => { bgmFailed = true; });
+
+function tryStartBgm() {
+  if (bgmFailed || bgmStarted) return;
+  const mv = getEffectiveMusicVol();
+  bgmAudio.volume = Math.max(0, Math.min(1, mv));
+  bgmAudio.muted = audioSettings.musicMuted || mv <= 0;
+  bgmAudio.play().then(() => {
+    bgmStarted = true;
+  }).catch(() => {
+    // Browser blocked autoplay until first user gesture
+  });
+}
+
+function applyAudioVolumes() {
+  const mv = getEffectiveMusicVol();
+  const sv = getEffectiveSfxVol();
+  bgmAudio.volume = Math.max(0, Math.min(1, mv));
+  bgmAudio.muted = audioSettings.musicMuted || mv <= 0;
+  if (actx && sfxGain) sfxGain.gain.setTargetAtTime(sv, actx.currentTime, 0.02);
+  if (activeVoiceAudio) activeVoiceAudio.volume = Math.max(0, Math.min(1, 0.85 * sv));
+  syncAudioUI();
+}
+
+function syncAudioUI() {
+  const mPct = Math.round(audioSettings.music * 100);
+  const sPct = Math.round(audioSettings.sfx * 100);
+  const mSl = document.getElementById('musicVolSlider');
+  const sSl = document.getElementById('sfxVolSlider');
+  if (mSl) mSl.value = mPct;
+  if (sSl) sSl.value = sPct;
+  const mTxt = document.getElementById('musicVolPct');
+  const sTxt = document.getElementById('sfxVolPct');
+  if (mTxt) mTxt.textContent = audioSettings.musicMuted ? 'MUTED' : `${mPct}%`;
+  if (sTxt) sTxt.textContent = audioSettings.sfxMuted ? 'MUTED' : `${sPct}%`;
+  const bMM = document.getElementById('btnMuteMusic');
+  const bMS = document.getElementById('btnMuteSfx');
+  if (bMM) {
+    bMM.textContent = (audioSettings.musicMuted || mPct === 0) ? '🔇' : '🔊';
+    bMM.classList.toggle('active', audioSettings.musicMuted);
+  }
+  if (bMS) {
+    bMS.textContent = (audioSettings.sfxMuted || sPct === 0) ? '🔇' : '🔊';
+    bMS.classList.toggle('active', audioSettings.sfxMuted);
+  }
+}
+
+function openAudioModal() {
+  initAudio();
+  SFX.uiHover();
+  syncAudioUI();
+  document.getElementById('audioModal').classList.remove('hidden');
+}
+function closeAudioModal() {
+  SFX.uiHover();
+  document.getElementById('audioModal').classList.add('hidden');
+}
+function onMusicSliderInput(val) {
+  initAudio();
+  audioSettings.music = Math.max(0, Math.min(1, Number(val) / 100));
+  if (audioSettings.music > 0 && audioSettings.musicMuted) audioSettings.musicMuted = false;
+  applyAudioVolumes();
+  tryStartBgm();
+  saveAudioSettings();
+}
+function onSfxSliderInput(val) {
+  initAudio();
+  audioSettings.sfx = Math.max(0, Math.min(1, Number(val) / 100));
+  if (audioSettings.sfx > 0 && audioSettings.sfxMuted) audioSettings.sfxMuted = false;
+  applyAudioVolumes();
+  saveAudioSettings();
+}
+function toggleMusicMute() {
+  initAudio();
+  audioSettings.musicMuted = !audioSettings.musicMuted;
+  applyAudioVolumes();
+  if (!audioSettings.musicMuted) tryStartBgm();
+  saveAudioSettings();
+}
+function toggleSfxMute() {
+  initAudio();
+  audioSettings.sfxMuted = !audioSettings.sfxMuted;
+  applyAudioVolumes();
+  saveAudioSettings();
+  if (!audioSettings.sfxMuted) SFX.uiSelect();
+}
+function testSfxVolume() {
+  initAudio();
+  SFX.uiSelect();
+}
+function resetAudioDefaults() {
+  initAudio();
+  audioSettings.music = 0.65;
+  audioSettings.sfx = 0.85;
+  audioSettings.musicMuted = false;
+  audioSettings.sfxMuted = false;
+  applyAudioVolumes();
+  tryStartBgm();
+  saveAudioSettings();
+  SFX.uiSelect();
+}
+
+function initAudio() {
+  if (!actx) {
+    actx = new AudioCtx();
+    sfxGain = actx.createGain();
+    sfxGain.connect(actx.destination);
+    applyAudioVolumes();
+  }
+  if (actx.state === 'suspended') actx.resume();
+  tryStartBgm();
+}
+
+const AUDIO_FILES = {
+  umingle_rizz: 'audio/umingle_rizz',
+  ready:        'audio/ready',
+  set:          'audio/set',
+  rizz:         'audio/rizz',
+  nater4l:      'audio/nater4l',
+  '1800johan':  'audio/1800johan',
+  hidekidocs:   'audio/hidekidocs',
+  ametikin:     'audio/ametikin',
+  rizzgum:      'audio/rizzgum',
+  ultradan:     'audio/ultradan',
+  taterbtw:     'audio/taterbtw',
+  joshtwoh:     'audio/joshtwoh',
+  boofy2x:      'audio/boofy2x'
+};
+
+let activeVoiceAudio = null;
+let pendingIntroAudio = false;
+let introPlayed = false;
+
+function playAudioFromFolder(key, fallbackFn, isIntro=false) {
+  const base = AUDIO_FILES[key];
+  if (!base) { if (fallbackFn) fallbackFn(); return; }
+
+  const exts = ['.mp3', '.wav', '.ogg'];
+  let idx = 0;
+
+  function tryNext() {
+    if (idx >= exts.length) {
+      if (fallbackFn) fallbackFn();
+      return;
+    }
+    const a = new Audio(base + exts[idx++]);
+    a.volume = Math.max(0, Math.min(1, 0.85 * getEffectiveSfxVol()));
+    a.onerror = tryNext;
+    a.play().then(() => {
+      if (!isIntro) {
+        if (activeVoiceAudio && activeVoiceAudio !== a) { activeVoiceAudio.pause(); activeVoiceAudio.currentTime = 0; }
+        activeVoiceAudio = a;
+      } else {
+        introPlayed = true;
+        pendingIntroAudio = false;
+      }
+    }).catch(err => {
+      if (err && err.name === 'NotAllowedError' && isIntro) {
+        pendingIntroAudio = true;
+      } else {
+        tryNext();
+      }
+    });
+  }
+  tryNext();
+}
+
+window.addEventListener('load', () => {
+  syncAudioUI();
+  tryStartBgm();
+  playAudioFromFolder('umingle_rizz', null, true);
+});
+function unlockIntroOnFirstGesture() {
+  initAudio();
+  if (pendingIntroAudio && !introPlayed) {
+    pendingIntroAudio = false;
+    playAudioFromFolder('umingle_rizz', null, true);
+  }
+}
+window.addEventListener('pointerdown', unlockIntroOnFirstGesture, { once: true });
+window.addEventListener('keydown', unlockIntroOnFirstGesture, { once: true });
+
 function playTone(freq, endFreq, dur, type='square', vol=0.11, delay=0) {
-  if (!actx) return;
+  if (!actx || !sfxGain) return;
   const t = actx.currentTime + delay;
   const o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (endFreq) o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur);
+  o.connect(g); g.connect(sfxGain); o.start(t); o.stop(t + dur);
 }
 function playNoise(dur, vol=0.15, lowpass=1400, delay=0) {
-  if (!actx) return;
+  if (!actx || !sfxGain) return;
   const t = actx.currentTime + delay;
   const bufSize = Math.floor(actx.sampleRate * dur);
   const buf = actx.createBuffer(1, bufSize, actx.sampleRate);
@@ -280,7 +609,7 @@ function playNoise(dur, vol=0.15, lowpass=1400, delay=0) {
   const src = actx.createBufferSource(); src.buffer = buf;
   const flt = actx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = lowpass;
   const g = actx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(flt); flt.connect(g); g.connect(actx.destination); src.start(t);
+  src.connect(flt); flt.connect(g); g.connect(sfxGain); src.start(t);
 }
 const SFX = {
   uiHover: () => playTone(660, 880, 0.04, 'triangle', 0.05),
@@ -296,6 +625,22 @@ const SFX = {
   koExplosion: () => { playNoise(0.55, 0.55, 850); playTone(130, 24, 0.55, 'sawtooth', 0.35); playTone(420, 90, 0.32, 'square', 0.18, 0.04); },
   smashOrbBreak: () => { playNoise(0.25, 0.3, 2500); playTone(523, 1046, 0.16, 'triangle', 0.18); playTone(659, 1318, 0.22, 'triangle', 0.18, 0.08); playTone(784, 1568, 0.32, 'sine', 0.20, 0.16); },
   finalSmashActivate: () => { playNoise(0.35, 0.35, 1800); playTone(220, 880, 0.32, 'sawtooth', 0.22); playTone(440, 1320, 0.38, 'triangle', 0.18, 0.08); },
+  hingePop: () => { playTone(520, 980, 0.14, 'sine', 0.16); playTone(780, 1320, 0.14, 'triangle', 0.12, 0.06); },
+  hingeSwipe: () => { playNoise(0.18, 0.22, 3200); playTone(320, 1280, 0.16, 'sine', 0.15); },
+  hingeMatch: () => {
+    playTone(587, 587, 0.10, 'triangle', 0.16);
+    playTone(740, 740, 0.10, 'triangle', 0.16, 0.07);
+    playTone(880, 880, 0.18, 'triangle', 0.18, 0.14);
+    playTone(1174, 1174, 0.32, 'sine', 0.20, 0.21);
+  },
+  heartbeat: () => { playTone(95, 38, 0.14, 'sine', 0.30); playTone(120, 44, 0.18, 'sine', 0.26, 0.12); },
+  heartExplosion: () => {
+    playNoise(0.65, 0.62, 1300);
+    playTone(180, 22, 0.65, 'sawtooth', 0.38);
+    playTone(520, 80, 0.38, 'square', 0.20);
+    playTone(1046, 1568, 0.24, 'sine', 0.18, 0.04);
+    playTone(1318, 1975, 0.28, 'triangle', 0.16, 0.10);
+  },
   projectile: () => playTone(520, 240, 0.11, 'triangle', 0.10),
   reflect: () => playTone(600, 1450, 0.14, 'sine', 0.14),
   counter: () => { playTone(880, 1760, 0.12, 'square', 0.14); playTone(320, 80, 0.18, 'sawtooth', 0.18, 0.06); },
@@ -305,7 +650,7 @@ const SFX = {
 };
 
 // ============================================================
-// AUTHENTIC SMASH ULTIMATE STATS & FINAL SMASH CALLOUTS!
+// AUTHENTIC SMASH ULTIMATE STATS & FINAL SMASH CALLOUTS
 // ============================================================
 const ROSTER_ORDER = [
   'nater4l', '1800johan', 'hidekidocs', 'ametikin', 'rizzgum',
@@ -326,13 +671,13 @@ const SLOT_COLORS = [
 const CHAR_DATA = {
   nater4l: {
     name: 'nater4l', title: 'Dating App Tactician', arch: 'Joker',
-    color: '#a855f7', hex: 0xa855f7, fsCallout: '0/10 RIZZ!',
+    color: '#a855f7', hex: 0xa855f7, fsCallout: 'SWIPED RIGHT!',
     weight: 93, runSpeed: 0.186, groundAccel: 0.032, traction: 0.72,
     airSpeed: 0.132, airAccel: 0.015, jumpForce: 0.34, dJumpForce: 0.315,
     gravity: -0.0185, fallSpeed: -0.30, fastFall: -0.49,
     dmgMult: 0.88, airDmgMult: 0.92, kbMult: 0.92, speedMult: 0.78, rangeMult: 1.0,
     width: 0.74, scale: 1.0,
-    desc: 'WT 93 • Fast Agile Rushdown • Fast-Faller • Rizz Gauge boosts power to 1.38x!'
+    desc: 'WT 93 • Fast Agile Rushdown • Fast-Faller • Rizz Gauge + Hinge Swipe Ultimate!'
   },
   '1800johan': {
     name: '1800Johan', title: 'NMS Boxing Champion', arch: 'Little Mac',
@@ -417,7 +762,7 @@ const CHAR_DATA = {
 };
 
 // ============================================================
-// CONFIG & STATE
+// CONFIG, ONLINE PEERJS NETCODE & STATE
 // ============================================================
 let gameConfig = {
   mode: '1p',
@@ -439,6 +784,130 @@ const state = {
   umingleChat: [], umingleChatCanvas: null, umingleChatTex: null
 };
 
+const net = {
+  peer: null, conn: null, role: null, connected: false, roomCode: '',
+  remoteHeld: { left:false, right:false, up:false, down:false, attack:false, special:false, shield:false },
+  remoteEdges: { tapUpJust:false, dedicatedJumpJust:false, attackJust:false, specialJust:false, smashJust:false },
+  pendingClientEdges: { tapUpJust:false, dedicatedJumpJust:false, attackJust:false, specialJust:false, smashJust:false },
+  clientProjMeshes: new Map(),
+  clientOrbMesh: null
+};
+
+function openOnlineModal() { initAudio(); SFX.uiHover(); document.getElementById('onlineModal').classList.remove('hidden'); }
+function closeOnlineModal() { document.getElementById('onlineModal').classList.add('hidden'); }
+function setOnlineStatus(txt, connected=false) {
+  document.getElementById('onlineStatus').textContent = txt;
+  const btn = document.getElementById('btnOnline');
+  btn.classList.toggle('connected', connected);
+  btn.textContent = connected ? `🌐 ${net.role==='host'?'HOST':'P2'} LIVE` : '🌐 Online P2P';
+}
+
+function hostOnlineMatch() {
+  if (typeof Peer === 'undefined') { setOnlineStatus('PeerJS library failed to load (check internet).'); return; }
+  disconnectOnline();
+  const code = String(1000 + Math.floor(Math.random() * 9000));
+  net.roomCode = code; net.role = 'host';
+  document.getElementById('hostCodeBox').classList.remove('hidden');
+  document.getElementById('hostCodeText').textContent = code;
+  setOnlineStatus('Opening room ' + code + '...');
+  net.peer = new Peer('umingle-brawls-' + code);
+  net.peer.on('open', () => setOnlineStatus(`Room ${code} ready! Waiting for friend...`));
+  net.peer.on('connection', c => {
+    net.conn = c;
+    wireNetConnection(c);
+  });
+  net.peer.on('error', err => setOnlineStatus('Peer error: ' + err.type));
+}
+
+function joinOnlineMatch() {
+  if (typeof Peer === 'undefined') { setOnlineStatus('PeerJS library failed to load.'); return; }
+  const code = document.getElementById('joinCodeInput').value.trim();
+  if (code.length < 4) { setOnlineStatus('Enter the 4-digit room code!'); return; }
+  disconnectOnline();
+  net.role = 'client'; net.roomCode = code;
+  setOnlineStatus('Connecting to room ' + code + '...');
+  net.peer = new Peer();
+  net.peer.on('open', () => {
+    const c = net.peer.connect('umingle-brawls-' + code, { reliable: false });
+    net.conn = c;
+    wireNetConnection(c);
+  });
+  net.peer.on('error', err => setOnlineStatus('Could not join: ' + err.type));
+}
+
+function wireNetConnection(c) {
+  c.on('open', () => {
+    net.connected = true;
+    gameConfig.mode = 'online';
+    if (gameConfig.fighterCount < 2) gameConfig.fighterCount = 2;
+    setOnlineStatus(`Connected! (${net.role === 'host' ? 'You are P1 Host' : 'You are P2 Guest'})`, true);
+    if (net.role === 'host') {
+      c.send({ type: 'cssSync', config: { fighterCount: gameConfig.fighterCount, slotChars: gameConfig.slotChars, stage: gameConfig.stage, smashOrb: gameConfig.smashOrb } });
+    } else {
+      gameConfig.pickingSlot = 1;
+    }
+    if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
+  });
+  c.on('data', msg => handleNetMessage(msg));
+  c.on('close', () => {
+    net.connected = false; net.conn = null;
+    setOnlineStatus('Opponent disconnected.');
+    if (gameConfig.mode === 'online') gameConfig.mode = '1p';
+    if (state.screen === 'css') updateCSSUI();
+  });
+}
+
+function disconnectOnline() {
+  if (net.conn) { try { net.conn.close(); } catch(e){} net.conn = null; }
+  if (net.peer) { try { net.peer.destroy(); } catch(e){} net.peer = null; }
+  net.connected = false; net.role = null;
+  document.getElementById('hostCodeBox').classList.add('hidden');
+  setOnlineStatus('Not connected (Offline mode)');
+  if (gameConfig.mode === 'online') gameConfig.mode = '1p';
+  if (state.screen === 'css') updateCSSUI();
+}
+
+function syncCSSOverNet() {
+  if (!net.connected || !net.conn) return;
+  if (net.role === 'host') {
+    net.conn.send({ type: 'cssSync', config: { fighterCount: gameConfig.fighterCount, slotChars: gameConfig.slotChars, stage: gameConfig.stage, smashOrb: gameConfig.smashOrb } });
+  } else {
+    net.conn.send({ type: 'guestPick', charKey: gameConfig.slotChars[1] });
+  }
+}
+
+function handleNetMessage(msg) {
+  if (!msg || !msg.type) return;
+  if (msg.type === 'cssSync' && net.role === 'client') {
+    gameConfig.fighterCount = msg.config.fighterCount;
+    gameConfig.slotChars = msg.config.slotChars;
+    gameConfig.stage = msg.config.stage;
+    gameConfig.smashOrb = msg.config.smashOrb;
+    [1,2,3,4,5,6,7,8].forEach(k => document.getElementById('btnCnt'+k).classList.toggle('active', gameConfig.fighterCount===k));
+    document.getElementById('btnBF').classList.toggle('active', gameConfig.stage==='battlefield');
+    document.getElementById('btnFD').classList.toggle('active', gameConfig.stage==='umingle');
+    if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
+  } else if (msg.type === 'guestPick' && net.role === 'host') {
+    gameConfig.slotChars[1] = msg.charKey;
+    playAudioFromFolder(msg.charKey, SFX.uiSelect);
+    if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
+    syncCSSOverNet();
+  } else if (msg.type === 'start' && net.role === 'client') {
+    gameConfig.fighterCount = msg.config.fighterCount;
+    gameConfig.slotChars = msg.config.slotChars;
+    gameConfig.stage = msg.config.stage;
+    gameConfig.smashOrb = msg.config.smashOrb;
+    startGameClient();
+  } else if (msg.type === 'backToCSS' && net.role === 'client') {
+    backToMenu(true);
+  } else if (msg.type === 'inp' && net.role === 'host') {
+    net.remoteHeld = msg.held;
+    for (const k in msg.edges) { if (msg.edges[k]) net.remoteEdges[k] = true; }
+  } else if (msg.type === 'snap' && net.role === 'client') {
+    applyHostSnapshot(msg);
+  }
+}
+
 function enterCSS() {
   initAudio(); SFX.uiSelect();
   document.getElementById('titleOverlay').classList.add('hidden');
@@ -449,24 +918,29 @@ function enterCSS() {
 }
 function setMode(m) {
   initAudio(); SFX.uiHover();
+  if (net.connected) disconnectOnline();
   gameConfig.mode = m;
   document.getElementById('btn1P').classList.toggle('active', m==='1p');
   document.getElementById('btn2P').classList.toggle('active', m==='2p');
   if (state.screen === 'css') updateCSSUI();
 }
 function setFighterCount(n) {
+  if (net.connected && net.role === 'client') return;
   initAudio(); SFX.uiHover();
   gameConfig.fighterCount = n;
   [1,2,3,4,5,6,7,8].forEach(k => document.getElementById('btnCnt'+k).classList.toggle('active', n===k));
   if (gameConfig.pickingSlot >= n) gameConfig.pickingSlot = 0;
   rebuildCSSPreviewRigs();
   updateCSSUI();
+  syncCSSOverNet();
 }
 function setStage(s) {
+  if (net.connected && net.role === 'client') return;
   initAudio(); SFX.uiHover();
   gameConfig.stage = s;
   document.getElementById('btnBF').classList.toggle('active', s==='battlefield');
   document.getElementById('btnFD').classList.toggle('active', s==='umingle');
+  syncCSSOverNet();
 }
 function setDiff(d) {
   initAudio(); SFX.uiHover();
@@ -482,23 +956,27 @@ function toggleTapJump() {
   document.getElementById('btnTapJumpHUD').textContent = label;
 }
 function toggleSmashOrb() {
+  if (net.connected && net.role === 'client') return;
   initAudio(); SFX.uiHover();
   gameConfig.smashOrb = !gameConfig.smashOrb;
   const btn = document.getElementById('btnSmashOrb');
-  btn.textContent = `Smash Orb: ${gameConfig.smashOrb ? 'ON' : 'OFF'}`;
+  btn.textContent = `Orb: ${gameConfig.smashOrb ? 'ON' : 'OFF'}`;
   btn.classList.toggle('active', gameConfig.smashOrb);
+  syncCSSOverNet();
 }
 function setPickingSlot(slot) {
+  if (net.connected && net.role === 'client' && slot !== 1) return;
   initAudio(); SFX.uiHover();
   gameConfig.pickingSlot = slot;
   updateCSSUI();
 }
-function backToMenu() {
+function backToMenu(fromNet=false) {
   clearDynamicWorld();
   state.screen = 'css';
   document.getElementById('resultsOverlay').classList.add('hidden');
   document.getElementById('topQuickBar').classList.add('hidden');
   document.getElementById('cssOverlay').classList.remove('hidden');
+  if (!fromNet && net.connected && net.role === 'host' && net.conn) net.conn.send({ type: 'backToCSS' });
   rebuildCSSPreviewRigs();
   updateCSSUI();
 }
@@ -508,6 +986,11 @@ function backToMenu() {
 // ============================================================
 const keys = {}, justPressed = {};
 window.addEventListener('keydown', e => {
+  if (e.code === 'Escape' && !document.getElementById('audioModal').classList.contains('hidden')) {
+    closeAudioModal(); return;
+  }
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if (!document.getElementById('audioModal').classList.contains('hidden')) return;
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   if (!keys[e.code]) justPressed[e.code] = true;
   keys[e.code] = true;
@@ -517,7 +1000,7 @@ window.addEventListener('keyup', e => { keys[e.code] = false; });
 function readPlayerInput(playerIdx) {
   const inp = { left:false, right:false, up:false, down:false, tapUpJust:false, dedicatedJumpJust:false, attack:false, attackJust:false, special:false, specialJust:false, shield:false, smashJust:false };
   if (playerIdx === 0) {
-    const solo = gameConfig.mode === '1p';
+    const solo = (gameConfig.mode === '1p' || gameConfig.mode === 'online');
     inp.left = keys['KeyA'] || (solo && keys['ArrowLeft']);
     inp.right = keys['KeyD'] || (solo && keys['ArrowRight']);
     inp.up = keys['KeyW'] || (solo && keys['ArrowUp']);
@@ -538,7 +1021,7 @@ function readPlayerInput(playerIdx) {
     inp.attack = keys['Comma'] || keys['Numpad1']; inp.attackJust = justPressed['Comma'] || justPressed['Numpad1'];
     inp.special = keys['Period'] || keys['Numpad2']; inp.specialJust = justPressed['Period'] || justPressed['Numpad2'];
     inp.shield = keys['Slash'] || keys['ShiftRight'] || keys['Numpad3'];
-    inp.smashJust = keys['KeyM'] || justPressed['Numpad4'];
+    inp.smashJust = justPressed['KeyM'] || justPressed['Numpad4'];
   }
   return inp;
 }
@@ -1045,6 +1528,19 @@ function createFighterRig(charKey, targetScene=scene) {
     boxingGloves = [gL, gR];
   }
 
+  let handheldPhone = null;
+  if (charKey === 'nater4l') {
+    handheldPhone = new THREE.Group();
+    const pBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.30, 0.025), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.2 }));
+    const pScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.27), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+    pScreen.position.z = 0.014;
+    handheldPhone.add(pBody, pScreen);
+    handheldPhone.position.set(0, -0.03, 0.07);
+    handheldPhone.rotation.x = -Math.PI * 0.32;
+    handheldPhone.visible = false;
+    armL.hand.add(handheldPhone);
+  }
+
   function makeLeg(side) {
     const hip = new THREE.Group(); hip.position.set(side * 0.13 * widthScale, -0.04, 0); hips.add(hip);
     const legScale = isHeavy ? 1.22 : 1.0;
@@ -1068,7 +1564,7 @@ function createFighterRig(charKey, targetScene=scene) {
   fsAura.position.y = 1.0; fsAura.visible = false; root.add(fsAura);
 
   targetScene.add(root);
-  return { root, model, hips, torso, head, armL, armR, legL, legR, goldChain, blueTapestry, boxingGloves, shieldGroup, fsAura };
+  return { root, model, hips, torso, head, armL, armR, legL, legR, goldChain, blueTapestry, boxingGloves, handheldPhone, shieldGroup, fsAura };
 }
 
 // ============================================================
@@ -1120,7 +1616,7 @@ function generateAll3DPortraits() {
 generateAll3DPortraits();
 
 // ============================================================
-// TITLE 3D HERO GROUP SCENE (ALL 9 VISIBLE — ZERO OVERLAP!)
+// TITLE 3D HERO GROUP SCENE
 // ============================================================
 const titleScene = new THREE.Scene();
 titleScene.background = new THREE.Color(0x0c1938);
@@ -1175,7 +1671,7 @@ titlePlacements.forEach(tp => {
 });
 
 // ============================================================
-// BRIGHT CSS PREVIEW SCENE (1 TO 8 FULL-BRIGHTNESS SLOTS!)
+// BRIGHT CSS PREVIEW SCENE
 // ============================================================
 const cssScene = new THREE.Scene();
 cssScene.environment = studioEnv;
@@ -1215,8 +1711,15 @@ function buildRosterGrid() {
     const cell = document.createElement('div');
     cell.className = 'roster-cell'; cell.id = 'cell_' + key;
     cell.onclick = () => {
-      initAudio(); SFX.uiSelect();
-      gameConfig.slotChars[gameConfig.pickingSlot] = key;
+      initAudio();
+      playAudioFromFolder(key, SFX.uiSelect);
+      if (net.connected && net.role === 'client') {
+        gameConfig.slotChars[1] = key;
+        syncCSSOverNet();
+      } else {
+        gameConfig.slotChars[gameConfig.pickingSlot] = key;
+        syncCSSOverNet();
+      }
       rebuildCSSPreviewRigs();
       updateCSSUI();
     };
@@ -1238,6 +1741,7 @@ buildRosterGrid();
 function getSlotLabel(i) {
   if (i === 0) return 'P1';
   if (i === 1 && gameConfig.mode === '2p') return 'P2';
+  if (i === 1 && gameConfig.mode === 'online') return 'P2 NET';
   return 'CPU' + i;
 }
 
@@ -1259,6 +1763,10 @@ function updateCSSUI() {
       }
     }
   });
+
+  const isNetClient = net.connected && net.role === 'client';
+  document.getElementById('fightBtn').disabled = isNetClient;
+  document.getElementById('fightBtn').textContent = isNetClient ? 'WAITING FOR HOST...' : 'READY TO FIGHT!';
 
   const picker = document.getElementById('slotPickerPills');
   picker.innerHTML = '<span style="font-size:11px;font-weight:900;color:#94a3b8;">PICK FOR:</span>';
@@ -1285,6 +1793,7 @@ function updateCSSUI() {
     card.id = 'slotCard_' + i;
     card.style.borderColor = i === gameConfig.pickingSlot ? '#fde047' : SLOT_COLORS[i].hex;
     card.onclick = () => setPickingSlot(i);
+    const isHuman = (i === 0) || (i === 1 && (gameConfig.mode === '2p' || gameConfig.mode === 'online'));
     card.innerHTML = `
       <div class="slot-top-bar">
         <span class="slot-tag" style="background:${SLOT_COLORS[i].hex};">${getSlotLabel(i)}</span>
@@ -1292,7 +1801,7 @@ function updateCSSUI() {
       </div>
       <div class="slot-bottom-bar">
         <span class="slot-cname" style="color:#fff;">${cd.name}</span>
-        <span class="slot-sub">${i === 0 || (i === 1 && gameConfig.mode === '2p') ? 'HUMAN' : 'CPU'}</span>
+        <span class="slot-sub">${isHuman ? (i===1 && gameConfig.mode==='online' ? 'ONLINE' : 'HUMAN') : 'CPU'}</span>
       </div>
     `;
     row.appendChild(card);
@@ -1301,7 +1810,7 @@ function updateCSSUI() {
 }
 
 // ============================================================
-// REHAULED 3D STAGES: BATTLEFIELD ARENA & UMINGLE LIVE
+// 3D STAGES: BATTLEFIELD ARENA & UMINGLE LIVE
 // ============================================================
 const stageGroup = new THREE.Group();
 const bgGroup = new THREE.Group();
@@ -1433,8 +1942,28 @@ function build3DStage(type) {
 }
 
 // ============================================================
-// 3D VFX SYSTEM & DRAMATIC KO BLAST BEAMS
+// 3D VFX SYSTEM, SCULPTED 3D HEARTS & DRAMATIC KO BLAST BEAMS
 // ============================================================
+function createHeartShape(s = 1) {
+  const sh = new THREE.Shape();
+  sh.moveTo(0, -0.62 * s);
+  sh.bezierCurveTo(0.12 * s, -0.50 * s, 0.82 * s, -0.02 * s, 0.78 * s, 0.40 * s);
+  sh.bezierCurveTo(0.74 * s, 0.76 * s, 0.22 * s, 0.82 * s, 0, 0.44 * s);
+  sh.bezierCurveTo(-0.22 * s, 0.82 * s, -0.74 * s, 0.76 * s, -0.78 * s, 0.40 * s);
+  sh.bezierCurveTo(-0.82 * s, -0.02 * s, -0.12 * s, -0.50 * s, 0, -0.62 * s);
+  return sh;
+}
+
+const GIANT_HEART_GEO = new THREE.ExtrudeGeometry(createHeartShape(1.0), {
+  depth: 0.28, bevelEnabled: true, bevelSegments: 4, steps: 1, bevelSize: 0.11, bevelThickness: 0.11
+});
+GIANT_HEART_GEO.center();
+
+const MINI_HEART_GEO = new THREE.ExtrudeGeometry(createHeartShape(0.24), {
+  depth: 0.06, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.025, bevelThickness: 0.025
+});
+MINI_HEART_GEO.center();
+
 const vfxList = [];
 function spawnSlashArc(x, y, dir, color, radius=0.95, rotZ=0, tiltX=0, life=9) {
   const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.08, 6, 16, Math.PI * 0.88), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }));
@@ -1457,6 +1986,70 @@ function spawnMeleeBurst(x, y, heavy=false, kill=false, customColor=null) {
     vfxList.push({ mesh: spike, life: heavy?18:10, maxLife: heavy?18:10, type: 'spark', vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, vz: (Math.random()-0.5)*0.08 });
   }
 }
+
+function spawnHeartExplosion(x, y) {
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 }));
+  flash.position.set(x, y, 0.5); scene.add(flash);
+  vfxList.push({ mesh: flash, life: 18, maxLife: 18, type: 'ring', scaleSpeed: 0.42 });
+
+  const pinkSphere = new THREE.Mesh(new THREE.SphereGeometry(0.85, 18, 14), new THREE.MeshBasicMaterial({ color: 0xff2e7e, transparent: true, opacity: 0.78 }));
+  pinkSphere.position.set(x, y, 0.4); scene.add(pinkSphere);
+  vfxList.push({ mesh: pinkSphere, life: 28, maxLife: 28, type: 'ring', scaleSpeed: 0.34 });
+
+  const ringConfigs = [
+    { col: 0xff1e6e, spd: 0.45, life: 26, rx: 0.2, ry: 0.2 },
+    { col: 0xf43f5e, spd: 0.55, life: 22, rx: -0.65, ry: 0.4 },
+    { col: 0xc084fc, spd: 0.48, life: 24, rx: 0.75, ry: -0.35 },
+    { col: 0xfde047, spd: 0.38, life: 20, rx: 0, ry: 0 }
+  ];
+  ringConfigs.forEach(rc => {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.68, 28), new THREE.MeshBasicMaterial({ color: rc.col, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
+    r.position.set(x, y, 0.45); r.rotation.set(rc.rx, rc.ry, 0); scene.add(r);
+    vfxList.push({ mesh: r, life: rc.life, maxLife: rc.life, type: 'ring', scaleSpeed: rc.spd });
+  });
+
+  const heartWave = new THREE.Mesh(GIANT_HEART_GEO, new THREE.MeshBasicMaterial({ color: 0xff66a3, wireframe: true, transparent: true, opacity: 0.95 }));
+  heartWave.position.set(x, y, 0.4); scene.add(heartWave);
+  vfxList.push({ mesh: heartWave, life: 24, maxLife: 24, type: 'ring', scaleSpeed: 0.32 });
+
+  const heartCols = [0xff1e6e, 0xf43f5e, 0xfb7185, 0xe879f9, 0xffffff, 0xfacc15];
+  for (let i = 0; i < 40; i++) {
+    const hm = new THREE.Mesh(MINI_HEART_GEO, new THREE.MeshBasicMaterial({ color: heartCols[i % heartCols.length], transparent: true, opacity: 1 }));
+    const a = (i / 40) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const elev = (Math.random() - 0.5) * 0.9;
+    const sp = 0.18 + Math.random() * 0.42;
+    const sc = 0.65 + Math.random() * 1.15;
+    hm.scale.setScalar(sc);
+    hm.position.set(x, y, 0.35);
+    scene.add(hm);
+    vfxList.push({
+      mesh: hm, life: 36 + Math.floor(Math.random() * 18), maxLife: 54,
+      type: 'heartParticle',
+      vx: Math.cos(a) * Math.cos(elev) * sp,
+      vy: Math.sin(a) * sp + 0.08,
+      vz: Math.sin(elev) * sp * 0.65,
+      gravity: -0.007, drag: 0.97,
+      rx: (Math.random()-0.5)*0.22, ry: (Math.random()-0.5)*0.24, rz: (Math.random()-0.5)*0.20
+    });
+  }
+
+  for (let i = 0; i < 28; i++) {
+    const isStar = i % 2 === 0;
+    const geo = isStar ? new THREE.OctahedronGeometry(0.18 + Math.random()*0.16, 0) : new THREE.ConeGeometry(0.11, 1.05, 5);
+    const mat = new THREE.MeshBasicMaterial({ color: i%3===0 ? 0xffffff : (i%2===0 ? 0xff4081 : 0xfacc15), transparent: true, opacity: 1 });
+    const spMesh = new THREE.Mesh(geo, mat);
+    const a = (i / 28) * Math.PI * 2 + Math.random() * 0.25;
+    const sp = 0.26 + Math.random() * 0.44;
+    spMesh.position.set(x, y, 0.4);
+    if (!isStar) spMesh.rotation.z = a - Math.PI / 2;
+    scene.add(spMesh);
+    vfxList.push({
+      mesh: spMesh, life: 24 + Math.floor(Math.random() * 12), maxLife: 36,
+      type: 'spark', vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, vz: (Math.random()-0.5)*0.18
+    });
+  }
+}
+
 function spawnKOBlastBeam(bx, by, charHex) {
   const beamGroup = new THREE.Group();
   const angleToCenter = Math.atan2(1.5 - by, 0 - bx);
@@ -1481,11 +2074,16 @@ function spawnShockRing(x, y, color=0xffffff, scaleSpeed=0.14, life=12) {
 function updateVFX() {
   for (let i = vfxList.length - 1; i >= 0; i--) {
     const v = vfxList[i]; v.life--; const alpha = Math.max(0, v.life / v.maxLife);
-    if (v.mesh.material) v.mesh.material.opacity = alpha;
+    if (v.mesh.material) v.mesh.material.opacity = v.type === 'heartParticle' ? Math.min(1, alpha * 2.2) : alpha;
     if (v.type === 'koBeam') { v.mesh.scale.x = 1 + (1 - alpha) * 0.9; v.mesh.scale.z = 1 + (1 - alpha) * 0.9; v.mesh.children.forEach(c => { c.material.opacity = alpha * 0.85; }); }
     else if (v.type === 'ring') v.mesh.scale.addScalar(v.scaleSpeed);
     else if (v.type === 'slash') { v.mesh.rotation.z += v.spin; v.mesh.scale.multiplyScalar(1.03); }
     else if (v.type === 'spark') { v.mesh.position.x += v.vx; v.mesh.position.y += v.vy; v.mesh.position.z += v.vz; v.mesh.rotation.z += 0.2; }
+    else if (v.type === 'heartParticle') {
+      v.vy += v.gravity; v.vx *= v.drag; v.vz *= v.drag;
+      v.mesh.position.x += v.vx; v.mesh.position.y += v.vy; v.mesh.position.z += v.vz;
+      v.mesh.rotation.x += v.rx; v.mesh.rotation.y += v.ry; v.mesh.rotation.z += v.rz;
+    }
     if (v.life <= 0) { scene.remove(v.mesh); vfxList.splice(i, 1); }
   }
 }
@@ -1493,14 +2091,20 @@ function updateVFX() {
 // ============================================================
 // SMASH BALL (ULTIMATE ABILITY ORB)
 // ============================================================
-function spawnSmashOrb() {
-  if (!gameConfig.smashOrb || state.smashOrb || state.fighters.length < 2) return;
+function createSmashOrbMesh() {
   const g = new THREE.Group();
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.46, 18, 14), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x38bdf8, emissiveIntensity: 0.9, roughness: 0.15 }));
   const barV = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.95), new THREE.MeshBasicMaterial({ color: 0x050711 })); barV.position.x = -0.10;
   const barH = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 0.95), new THREE.MeshBasicMaterial({ color: 0x050711 })); barH.position.y = -0.10;
   const halo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 8, 22), new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.85 }));
-  g.add(core, barV, barH, halo); g.position.set((Math.random()-0.5)*6, 4.5, 0); scene.add(g);
+  g.add(core, barV, barH, halo);
+  return { g, halo, core };
+}
+
+function spawnSmashOrb() {
+  if (!gameConfig.smashOrb || state.smashOrb || state.fighters.length < 2) return;
+  const { g, halo, core } = createSmashOrbMesh();
+  g.position.set((Math.random()-0.5)*6, 4.5, 0); scene.add(g);
   state.smashOrb = { mesh: g, halo, core, x: g.position.x, y: g.position.y, vx: (Math.random()>0.5?1:-1)*0.045, vy: 0.02, hp: 16, life: 900 };
 }
 function updateSmashOrb() {
@@ -1536,7 +2140,7 @@ function damageSmashOrb(attacker, dmg) {
 }
 
 // ============================================================
-// DETAILED 3D FINAL SMASH CINEMATICS (1 CLOSEST TARGET + FREEZE ALL!)
+// DETAILED 3D FINAL SMASH CINEMATICS (INCL. NATER4L HINGE ULTIMATE)
 // ============================================================
 function makeExposedDocTexture(variant) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 320;
@@ -1558,17 +2162,135 @@ function makeExposedDocTexture(variant) {
 const DOC_TEX_A = makeExposedDocTexture(0);
 const DOC_TEX_B = makeExposedDocTexture(1);
 
-function makeHingeCardTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 320;
+function makeHingeScreenBgTexture() {
+  const c = document.createElement('canvas'); c.width = 360; c.height = 640;
   const x = c.getContext('2d');
-  x.fillStyle = '#140c1c'; x.fillRect(0, 0, 256, 320);
-  x.strokeStyle = '#f43f5e'; x.lineWidth = 10; x.strokeRect(8, 8, 240, 304);
-  x.fillStyle = '#f43f5e'; x.font = '900 28px sans-serif'; x.textAlign = 'center';
-  x.fillText('0 / 10 RIZZ', 128, 56);
-  x.fillStyle = '#fda4af'; x.font = 'bold 20px sans-serif'; x.fillText('SKIPPED ON UMINGLE', 128, 290);
+  const bg = x.createLinearGradient(0, 0, 0, 640);
+  bg.addColorStop(0, '#1f102e'); bg.addColorStop(0.55, '#140b1f'); bg.addColorStop(1, '#2b0f26');
+  x.fillStyle = bg; x.fillRect(0, 0, 360, 640);
+
+  x.fillStyle = '#ffffff'; x.font = 'bold 38px Georgia, serif'; x.textAlign = 'center';
+  x.fillText('Hinge', 180, 68);
+  x.fillStyle = '#f9a8d4'; x.font = 'bold 12px sans-serif';
+  x.fillText('DESIGNED TO BE DELETED', 180, 90);
+
+  x.fillStyle = 'rgba(255,255,255,0.12)';
+  x.beginPath(); x.roundRect(42, 106, 130, 28, 14); x.fill();
+  x.fillStyle = '#f43f5e';
+  x.beginPath(); x.roundRect(188, 106, 130, 28, 14); x.fill();
+  x.fillStyle = '#cbd5e1'; x.font = 'bold 13px sans-serif'; x.fillText('Discover', 107, 125);
+  x.fillStyle = '#ffffff'; x.fillText('♥ Standouts', 253, 125);
+
+  x.fillStyle = '#0c0714'; x.fillRect(0, 578, 360, 62);
+  x.fillStyle = '#e2e8f0'; x.font = 'bold 20px Georgia, serif'; x.fillText('H', 50, 616);
+  x.fillStyle = '#f43f5e'; x.font = '22px sans-serif'; x.fillText('★', 118, 616);
+  x.fillText('♥', 180, 616);
+  x.fillStyle = '#94a3b8'; x.fillText('💬', 245, 616);
+  x.fillText('👤', 310, 616);
+
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
 }
-const HINGE_TEX = makeHingeCardTexture();
+const HINGE_BG_TEX = makeHingeScreenBgTexture();
+
+function makeHingeProfileCardTexture(opp) {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 410;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff';
+  x.beginPath(); x.roundRect(0, 0, 320, 410, 24); x.fill();
+
+  const oppName = opp ? opp.stats.name : 'UMINGLE CHAT';
+  const oppCol = opp ? opp.stats.color : '#a855f7';
+
+  const pg = x.createLinearGradient(0, 0, 0, 225);
+  pg.addColorStop(0, oppCol); pg.addColorStop(1, '#1e1b4b');
+  x.fillStyle = pg;
+  x.beginPath(); x.roundRect(14, 14, 292, 210, 16); x.fill();
+
+  if (opp && PORTRAIT_IMGS[opp.charKey] && PORTRAIT_IMGS[opp.charKey].complete) {
+    x.save();
+    x.beginPath(); x.roundRect(14, 14, 292, 210, 16); x.clip();
+    x.drawImage(PORTRAIT_IMGS[opp.charKey], 56, 14, 208, 208);
+    x.restore();
+  }
+
+  const fg = x.createLinearGradient(0, 152, 0, 224);
+  fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(1, 'rgba(0,0,0,0.85)');
+  x.fillStyle = fg;
+  x.beginPath(); x.roundRect(14, 152, 292, 72, 16); x.fill();
+
+  x.fillStyle = '#ffffff'; x.font = '900 22px sans-serif'; x.textAlign = 'left';
+  x.fillText(`${oppName}, 21`, 26, 208);
+
+  x.fillStyle = '#7c3aed';
+  x.beginPath(); x.roundRect(22, 22, 108, 24, 12); x.fill();
+  x.fillStyle = '#fff'; x.font = 'bold 12px sans-serif';
+  x.fillText('✓ Active Today', 31, 38);
+
+  x.fillStyle = '#f8f5f2';
+  x.beginPath(); x.roundRect(14, 236, 292, 104, 14); x.fill();
+  x.strokeStyle = '#e5e7eb'; x.lineWidth = 2; x.stroke();
+  x.fillStyle = '#6b7280'; x.font = 'bold 13px sans-serif';
+  x.fillText('My simple pleasures', 26, 260);
+  x.fillStyle = '#111827'; x.font = 'bold 19px Georgia, serif';
+  x.fillText('Getting launched off', 26, 288);
+  x.fillText('the arena by nater4l 💥', 26, 314);
+
+  x.fillStyle = '#f3f4f6';
+  x.beginPath(); x.arc(72, 372, 24, 0, Math.PI*2); x.fill();
+  x.fillStyle = '#4b5563'; x.font = '900 22px sans-serif'; x.textAlign = 'center';
+  x.fillText('✕', 72, 380);
+
+  x.fillStyle = '#ffe4e6';
+  x.beginPath(); x.arc(248, 372, 26, 0, Math.PI*2); x.fill();
+  x.strokeStyle = '#f43f5e'; x.lineWidth = 3.5; x.stroke();
+  x.fillStyle = '#f43f5e'; x.font = '900 26px sans-serif';
+  x.fillText('♥', 248, 381);
+
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+
+function makeHingeLikeStampTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const x = c.getContext('2d');
+  x.strokeStyle = '#22c55e'; x.lineWidth = 10;
+  x.beginPath(); x.roundRect(10, 14, 236, 100, 18); x.stroke();
+  x.fillStyle = 'rgba(20, 83, 45, 0.72)'; x.fill();
+  x.fillStyle = '#4ade80'; x.font = '900 48px sans-serif'; x.textAlign = 'center';
+  x.fillText('LIKE ♥', 128, 82);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+const HINGE_LIKE_TEX = makeHingeLikeStampTexture();
+
+function makeHingeMatchOverlayTexture(oppName) {
+  const c = document.createElement('canvas'); c.width = 340; c.height = 420;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(170, 200, 15, 170, 200, 240);
+  g.addColorStop(0, 'rgba(244, 63, 94, 0.96)');
+  g.addColorStop(0.55, 'rgba(190, 24, 93, 0.95)');
+  g.addColorStop(1, 'rgba(88, 28, 135, 0.96)');
+  x.fillStyle = g;
+  x.beginPath(); x.roundRect(0, 0, 340, 420, 24); x.fill();
+
+  x.strokeStyle = '#fde047'; x.lineWidth = 6; x.stroke();
+
+  x.fillStyle = '#ffffff'; x.font = 'italic 900 44px Georgia, serif'; x.textAlign = 'center';
+  x.fillText("It's a", 170, 118);
+  x.font = 'italic 900 54px Georgia, serif';
+  x.fillStyle = '#fef08a';
+  x.fillText('MATCH!', 170, 178);
+
+  x.fillStyle = '#ffffff'; x.font = 'bold 17px sans-serif';
+  x.fillText(`nater4l & ${oppName}`, 170, 232);
+  x.fillStyle = '#ffe4e6'; x.font = 'bold 15px sans-serif';
+  x.fillText('Swiped Right on Hinge!', 170, 258);
+
+  x.fillStyle = '#ffffff';
+  x.beginPath(); x.roundRect(45, 305, 250, 56, 28); x.fill();
+  x.fillStyle = '#e11d48'; x.font = '900 22px sans-serif';
+  x.fillText('♥ SEND HEART BLAST', 170, 341);
+
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
 
 function createDetailedFortniteKid(idx) {
   const kid = new THREE.Group();
@@ -1599,29 +2321,82 @@ function createDetailedFortniteKid(idx) {
   return kid;
 }
 
-function triggerFinalSmash(f) {
-  f.hasFinalSmash = false;
-  f.invuln = 135;
-  SFX.finalSmashActivate();
-  state.hitstop = 8;
-  state.impactFrameTimer = 6; state.impactKill = true; state.shake = 0.45;
-  const proj = new THREE.Vector3(f.x, f.y + 1.0, 0).project(camera);
-  state.impactScreenPos = { x: (proj.x*0.5+0.5), y: (-proj.y*0.5+0.5) };
-
+function buildCutsceneProps(f, opp) {
   const csGroup = new THREE.Group();
   scene.add(csGroup);
   const darkBg = new THREE.Mesh(new THREE.PlaneGeometry(75, 50), new THREE.MeshBasicMaterial({ color: 0x04020a, transparent: true, opacity: 0.80 }));
   darkBg.position.set(0, 2, -3.8); csGroup.add(darkBg);
+  const ck = f.charKey, actors = [];
+  let extra = {};
 
-  const targets = state.fighters.filter(o => o.id !== f.id && o.state !== 'dead');
-  targets.sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y));
-  const opp = targets[0] || null;
-  if (opp) { opp.vx = 0; opp.vy = 0; opp.state = 'hitstun'; opp.hitstun = 115; }
+  if (ck === 'nater4l') {
+    const tx = opp ? opp.x : (f.x + f.facing * 2.4);
+    const ty = opp ? opp.y : f.y;
+    f.x = tx - f.facing * 2.4;
+    f.y = ty;
+    if (f.rig.handheldPhone) f.rig.handheldPhone.visible = true;
 
-  const ck = f.charKey;
-  const actors = [];
+    const giantPhone = new THREE.Group();
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.72, 4.72, 0.22), new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.85, roughness: 0.22 }));
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(2.82, 4.82, 0.14), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+    const screenBg = new THREE.Mesh(new THREE.PlaneGeometry(2.48, 4.44), new THREE.MeshBasicMaterial({ map: HINGE_BG_TEX }));
+    screenBg.position.z = 0.115;
 
-  if (opp) {
+    const notch = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.04), new THREE.MeshBasicMaterial({ color: 0x030712 }));
+    notch.position.set(0, 2.08, 0.13);
+
+    const profileCard = new THREE.Mesh(new THREE.PlaneGeometry(2.14, 2.74), new THREE.MeshBasicMaterial({ map: makeHingeProfileCardTexture(opp), transparent: true }));
+    profileCard.position.set(0, -0.04, 0.14);
+
+    const likeStamp = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.66), new THREE.MeshBasicMaterial({ map: HINGE_LIKE_TEX, transparent: true }));
+    likeStamp.position.set(-0.35, 0.55, 0.04);
+    likeStamp.rotation.z = 0.24;
+    likeStamp.visible = false;
+    profileCard.add(likeStamp);
+
+    const swipeOrb = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 12), new THREE.MeshBasicMaterial({ color: 0xfff1f2, transparent: true, opacity: 0.95 }));
+    swipeOrb.position.set(-0.8, -0.2, 0.22);
+    swipeOrb.visible = false;
+
+    const swipeRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 18), new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide }));
+    swipeOrb.add(swipeRing);
+
+    const matchBanner = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 2.86), new THREE.MeshBasicMaterial({ map: makeHingeMatchOverlayTexture(opp ? opp.stats.name : 'YOU'), transparent: true }));
+    matchBanner.position.set(0, -0.02, 0.17);
+    matchBanner.visible = false;
+
+    giantPhone.add(rim, chassis, screenBg, notch, profileCard, swipeOrb, matchBanner);
+    giantPhone.position.set(tx, ty - 4.5, -1.25);
+    giantPhone.scale.setScalar(0.15);
+    csGroup.add(giantPhone);
+
+    const giantHeart = new THREE.Group();
+    const outerHeart = new THREE.Mesh(
+      GIANT_HEART_GEO,
+      new THREE.MeshStandardMaterial({ color: 0xff1e6e, emissive: 0xd90452, emissiveIntensity: 0.72, roughness: 0.18, metalness: 0.25 })
+    );
+    const innerCore = new THREE.Mesh(
+      GIANT_HEART_GEO,
+      new THREE.MeshBasicMaterial({ color: 0xffe4e6, transparent: true, opacity: 0.52 })
+    );
+    innerCore.scale.setScalar(0.72);
+    innerCore.position.z = 0.08;
+
+    const heartHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.07, 10, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })
+    );
+    heartHalo.position.z = -0.1;
+
+    giantHeart.add(outerHeart, innerCore, heartHalo);
+    giantHeart.position.set(tx, ty + 1.45, -0.95);
+    giantHeart.scale.setScalar(0.01);
+    giantHeart.visible = false;
+    csGroup.add(giantHeart);
+
+    extra = { tx, ty, giantPhone, profileCard, likeStamp, swipeOrb, matchBanner, giantHeart, heartHalo };
+    actors.push(giantPhone, giantHeart);
+  } else if (opp) {
     if (ck === '1800johan') {
       const ringGroup = new THREE.Group();
       [-3.4, 3.4].forEach(px => {
@@ -1653,12 +2428,6 @@ function triggerFinalSmash(f) {
         doc.position.set(opp.x + (Math.random()-0.5)*3.2, opp.y + 5.2 + i*0.5, (Math.random()-0.5)*1.4);
         csGroup.add(doc); actors.push(doc);
       }
-    } else if (ck === 'nater4l') {
-      const card = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.2), new THREE.MeshBasicMaterial({ map: HINGE_TEX, transparent: true, opacity: 0.92 }));
-      card.position.set(opp.x, opp.y + 1.1, -0.4);
-      const frame = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.11, 8, 4), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
-      frame.position.set(opp.x, opp.y + 1.0, 0.4);
-      csGroup.add(card, frame); actors.push(frame, card);
     } else if (ck === 'rizzgum') {
       const routerGroup = new THREE.Group();
       const box = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.48, 1.1), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 }));
@@ -1700,8 +2469,27 @@ function triggerFinalSmash(f) {
       }
     }
   }
+  return { csGroup, actors, extra };
+}
 
-  state.finalSmashCutscene = { owner: f, charKey: ck, timer: 108, group: csGroup, actors, opp };
+function triggerFinalSmash(f) {
+  f.hasFinalSmash = false;
+  const isNater = f.charKey === 'nater4l';
+  const totalDur = isNater ? 128 : 108;
+  f.invuln = isNater ? 155 : 135;
+  SFX.finalSmashActivate();
+  state.hitstop = 8;
+  state.impactFrameTimer = 6; state.impactKill = true; state.shake = 0.45;
+  const proj = new THREE.Vector3(f.x, f.y + 1.0, 0).project(camera);
+  state.impactScreenPos = { x: (proj.x*0.5+0.5), y: (-proj.y*0.5+0.5) };
+
+  const targets = state.fighters.filter(o => o.id !== f.id && o.state !== 'dead');
+  targets.sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y));
+  const opp = targets[0] || null;
+  if (opp) { opp.vx = 0; opp.vy = 0; opp.state = 'hitstun'; opp.hitstun = isNater ? 136 : 115; }
+
+  const { csGroup, actors, extra } = buildCutsceneProps(f, opp);
+  state.finalSmashCutscene = { owner: f, charKey: f.charKey, timer: totalDur, totalDur, group: csGroup, actors, opp, extra, exploded: false };
   f.state = 'attack'; f.move = 'finalsmash'; f.moveFrame = 0;
 }
 
@@ -1710,7 +2498,158 @@ function updateFinalSmashCutscene() {
   if (!cs) return;
   cs.timer--;
   const f = cs.owner, opp = cs.opp, ck = cs.charKey;
+  const age = cs.totalDur - cs.timer;
   f.vx = 0; f.vy = 0;
+
+  if (ck === 'nater4l') {
+    const ex = cs.extra;
+    const tx = ex.tx, ty = ex.ty;
+
+    if (opp && opp.state !== 'dead' && !cs.exploded) {
+      opp.vx = 0; opp.vy = 0; opp.hitstun = 35;
+    }
+
+    if (age <= 24) {
+      const p = age / 24;
+      const ease = 1 - Math.pow(1 - p, 3);
+      ex.giantPhone.position.set(tx, lerp(ty - 3.6, ty + 1.85, ease), -1.25);
+      ex.giantPhone.scale.setScalar(lerp(0.15, 1.0, ease));
+      ex.giantPhone.rotation.y = (1 - ease) * 0.85;
+      if (age === 4) {
+        SFX.hingePop();
+        spawnShockRing(tx, ty + 1.2, 0xf43f5e, 0.25, 14);
+      }
+    } else if (!cs.exploded) {
+      ex.giantPhone.position.set(tx, ty + 1.85 + Math.sin(state.frame * 0.1) * 0.06, -1.25);
+      ex.giantPhone.rotation.y = Math.sin(state.frame * 0.07) * 0.08;
+    }
+
+    if (age >= 25 && age <= 55) {
+      const sw = (age - 25) / 30;
+      if (age === 26) SFX.hingeSwipe();
+      ex.swipeOrb.visible = true;
+      ex.swipeOrb.position.set(lerp(-0.95, 1.05, sw), -0.15 + Math.sin(sw * Math.PI) * 0.25, 0.22);
+
+      if (age % 2 === 0) {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 8), new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.9 }));
+        dot.position.set(tx + ex.swipeOrb.position.x, ty + 1.85 + ex.swipeOrb.position.y, -0.95);
+        scene.add(dot);
+        vfxList.push({ mesh: dot, life: 10, maxLife: 10, type: 'ring', scaleSpeed: 0.05 });
+      }
+
+      if (sw > 0.28) {
+        ex.likeStamp.visible = true;
+        const slide = (sw - 0.28) / 0.72;
+        ex.profileCard.position.x = slide * 1.95;
+        ex.profileCard.position.y = -0.04 + slide * 0.22;
+        ex.profileCard.rotation.z = -slide * 0.36;
+        ex.profileCard.material.opacity = Math.max(0, 1 - slide * 0.85);
+      }
+    } else if (age > 55) {
+      ex.swipeOrb.visible = false;
+      ex.profileCard.visible = false;
+    }
+
+    if (age === 56) {
+      SFX.hingeMatch();
+      ex.matchBanner.visible = true;
+      ex.matchBanner.scale.setScalar(0.4);
+      ex.giantHeart.visible = true;
+      spawnShockRing(tx, ty + 1.85, 0xfde047, 0.28, 15);
+      spawnShockRing(tx, ty + 1.85, 0xf43f5e, 0.35, 18);
+    }
+    if (age >= 56 && !cs.exploded) {
+      const mAge = age - 56;
+      const mp = Math.min(1, mAge / 10);
+      ex.matchBanner.scale.setScalar(0.4 + mp * 0.6);
+
+      const emerge = Math.min(1, mAge / 18);
+      ex.giantHeart.position.set(tx, lerp(ty + 1.85, ty + 1.10, emerge), lerp(-0.95, 0.45, emerge));
+      const beat = 1.0 + Math.abs(Math.sin(mAge * 0.38)) * 0.26;
+      const grow = lerp(0.15, 1.95, Math.min(1, mAge / 42));
+      ex.giantHeart.scale.setScalar(grow * beat);
+      ex.giantHeart.rotation.y = Math.sin(mAge * 0.18) * 0.35;
+      ex.heartHalo.rotation.z += 0.16;
+
+      if (mAge === 12 || mAge === 30) {
+        SFX.heartbeat();
+        state.shake = Math.max(state.shake, 0.45);
+        spawnShockRing(tx, ty + 1.1, 0xff1e6e, 0.22, 12);
+      }
+
+      if (mAge % 3 === 0) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 2.6;
+        const hPart = new THREE.Mesh(MINI_HEART_GEO, new THREE.MeshBasicMaterial({ color: mAge%2===0?0xff1e6e:0xfde047, transparent: true, opacity: 0.95 }));
+        hPart.position.set(tx + Math.cos(ang)*rad, ty + 1.1 + Math.sin(ang)*rad, 0.5);
+        scene.add(hPart);
+        vfxList.push({
+          mesh: hPart, life: 12, maxLife: 12, type: 'heartParticle',
+          vx: -Math.cos(ang) * 0.21, vy: -Math.sin(ang) * 0.21, vz: 0,
+          gravity: 0, drag: 1.0, rx: 0.1, ry: 0.2, rz: 0.1
+        });
+        state.shake = Math.max(state.shake, 0.24 + (mAge / 48) * 0.35);
+      }
+    }
+
+    if (cs.timer <= 24 && !cs.exploded) {
+      cs.exploded = true;
+      ex.giantHeart.visible = false;
+      if (f.rig.handheldPhone) f.rig.handheldPhone.visible = false;
+
+      SFX.heartExplosion();
+      SFX.impactKill();
+      state.shake = 1.38;
+      state.hitstop = 11;
+      state.impactFrameTimer = 10;
+      state.impactKill = true;
+      const proj = new THREE.Vector3(tx, ty + 1.1, 0).project(camera);
+      state.impactScreenPos = { x: (proj.x * 0.5 + 0.5), y: (-proj.y * 0.5 + 0.5) };
+
+      spawnHeartExplosion(tx, ty + 1.1);
+      if (gameConfig.stage === 'umingle') pushUmingleChat('nater4l', 'SWIPED RIGHT ON HINGE ❤️💥', '#f43f5e');
+
+      if (!(net.connected && net.role === 'client')) {
+        if (opp && opp.state !== 'dead') {
+          applyHit(f, opp, { dmg: 36, bkb: 0.50, kbg: 0.0065, angleDeg: 40, heavy: true, ignoreShield: true, isFinalSmash: true });
+        }
+        for (const other of state.fighters) {
+          if (other.id === f.id || (opp && other.id === opp.id) || other.state === 'dead') continue;
+          if (Math.hypot(other.x - tx, other.y - ty) < 3.4) {
+            applyHit(f, other, { dmg: 26, bkb: 0.38, kbg: 0.0052, angleDeg: 44, heavy: true, ignoreShield: true, isFinalSmash: true });
+          }
+        }
+      }
+    }
+
+    if (cs.exploded) {
+      ex.giantPhone.position.z -= 0.14;
+      ex.giantPhone.position.y += 0.06;
+      ex.giantPhone.rotation.x -= 0.06;
+      ex.giantPhone.rotation.z += 0.04;
+      ex.giantPhone.scale.multiplyScalar(0.95);
+      for (const victim of state.fighters) {
+        if (victim.id !== f.id && victim.state !== 'dead' && (victim.state === 'hitstun' || victim.state === 'tumble')) {
+          victim.vy += victim.stats.gravity * 0.85;
+          victim.vx *= 0.985;
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          if (state.frame % 2 === 0) spawnShockRing(victim.x, victim.y + 0.9, 0xff1e6e, 0.09, 8);
+          if (!(net.connected && net.role === 'client')) checkBlastZones(victim);
+        }
+      }
+    }
+
+    if (cs.timer <= 0) {
+      scene.remove(cs.group);
+      if (f.rig.handheldPhone) f.rig.handheldPhone.visible = false;
+      f.state = f.grounded ? 'idle' : 'fall'; f.move = null;
+      f.rig.model.scale.setScalar(f.stats.scale);
+      state.finalSmashCutscene = null;
+    }
+    return;
+  }
+
   if (opp && opp.state !== 'dead' && cs.timer > 16) { opp.vx = 0; opp.vy = 0; opp.hitstun = 25; }
 
   if (ck === '1800johan' && opp) {
@@ -1738,13 +2677,6 @@ function updateFinalSmashCutscene() {
   } else if (ck === 'taterbtw' && opp) {
     cs.actors.forEach(d => { d.position.y -= 0.24; d.rotation.z += 0.12; d.rotation.y += 0.08; });
     if (cs.timer % 7 === 0 && cs.timer > 18) { SFX.hitLight(); spawnMeleeBurst(opp.x, opp.y + 0.9, false, false, 0xef4444); state.shake = 0.4; }
-  } else if (ck === 'nater4l' && opp) {
-    if (cs.actors[0]) cs.actors[0].rotation.z += 0.09;
-    if (cs.timer % 8 === 0 && cs.timer > 18) {
-      f.x = opp.x + (Math.random()>0.5?1.1:-1.1); f.y = opp.y + Math.random()*0.4; f.facing = f.x < opp.x ? 1 : -1;
-      SFX.hitLight(); spawnSlashArc(opp.x, opp.y + 1.0, f.facing, 0xf43f5e, 1.4, Math.random()*Math.PI, 0.3, 8);
-      spawnMeleeBurst(opp.x, opp.y + 1.0, false, false, 0xf43f5e); state.shake = 0.4;
-    }
   } else if (ck === 'rizzgum' && opp) {
     if (cs.actors[0] && cs.timer < 80) cs.actors[0].position.x += 0.12;
     if (cs.actors[1]) cs.actors[1].material.color.setHex(cs.timer % 8 < 4 ? 0xef4444 : 0x38bdf8);
@@ -1764,7 +2696,7 @@ function updateFinalSmashCutscene() {
     if (cs.timer % 9 === 0 && cs.timer > 18) { SFX.hitLight(); spawnMeleeBurst(opp.x, opp.y + 1.0, false, false, f.stats.hex); state.shake = 0.4; }
   }
 
-  if (cs.timer === 16 && opp && opp.state !== 'dead') {
+  if (cs.timer === 16 && opp && opp.state !== 'dead' && !(net.connected && net.role === 'client')) {
     applyHit(f, opp, { dmg: 32, bkb: 0.40, kbg: 0.0056, angleDeg: 42, heavy: true, ignoreShield: true, isFinalSmash: true });
   }
 
@@ -1778,7 +2710,7 @@ function updateFinalSmashCutscene() {
 }
 
 // ============================================================
-// MATCH LIFECYCLE, PER-CHARACTER MOVESETS & REAL WEIGHT PHYSICS
+// MATCH LIFECYCLE, MOVESETS & REAL WEIGHT PHYSICS
 // ============================================================
 function clearDynamicWorld() {
   state.fighters.forEach(f => { if (f.rig) scene.remove(f.rig.root); });
@@ -1786,6 +2718,8 @@ function clearDynamicWorld() {
   state.traps.forEach(t => { if (t.mesh) scene.remove(t.mesh); });
   state.launchPads.forEach(l => { if (l.mesh) scene.remove(l.mesh); });
   state.chickens.forEach(c => { if (c.mesh) scene.remove(c.mesh); });
+  net.clientProjMeshes.forEach(m => scene.remove(m)); net.clientProjMeshes.clear();
+  if (net.clientOrbMesh) { scene.remove(net.clientOrbMesh); net.clientOrbMesh = null; }
   if (state.smashOrb) scene.remove(state.smashOrb.mesh);
   if (state.finalSmashCutscene) scene.remove(state.finalSmashCutscene.group);
   state.fighters = []; state.projectiles = []; state.traps = [];
@@ -1809,10 +2743,12 @@ function createFighter(id, charKey, spawnX, facing, isCPU=false) {
   };
 }
 
-function startGame() {
+function startGameCommon() {
   initAudio(); SFX.uiStart();
   clearDynamicWorld();
   document.getElementById('cssOverlay').classList.add('hidden');
+  document.getElementById('onlineModal').classList.add('hidden');
+  document.getElementById('audioModal').classList.add('hidden');
   document.getElementById('resultsOverlay').classList.add('hidden');
   document.getElementById('topQuickBar').classList.remove('hidden');
 
@@ -1827,10 +2763,22 @@ function startGame() {
   for (let i = 0; i < cnt; i++) {
     const t = cnt === 1 ? 0 : (i / (cnt - 1)) * 2 - 1;
     const spawnX = t * (state.stage.halfW - 1.5);
-    const isCPU = !(i === 0 || (i === 1 && gameConfig.mode === '2p'));
+    const isCPU = !(i === 0 || (i === 1 && (gameConfig.mode === '2p' || gameConfig.mode === 'online')));
     state.fighters.push(createFighter(i, gameConfig.slotChars[i], spawnX, spawnX <= 0 ? 1 : -1, isCPU));
   }
   camState.x = 0; camState.y = 1.5; camState.z = cnt > 4 ? 15.5 : 11.5;
+}
+
+function startGame() {
+  if (net.connected && net.role === 'client') return;
+  if (net.connected && net.role === 'host' && net.conn) {
+    net.conn.send({ type: 'start', config: { fighterCount: gameConfig.fighterCount, slotChars: gameConfig.slotChars, stage: gameConfig.stage, smashOrb: gameConfig.smashOrb } });
+  }
+  startGameCommon();
+}
+
+function startGameClient() {
+  startGameCommon();
 }
 
 function applyHit(attacker, defender, opts) {
@@ -1897,7 +2845,6 @@ function applyHit(attacker, defender, opts) {
   const killSpark = (kb > 0.50 && defender.damage > 115) || opts.isFinalSmash;
   const crowd = state.fighters.length > 4;
 
-  // Dialed back hitstop & impact frames so 8-player matches run smooth and crisp!
   state.hitstop = Math.max(state.hitstop, killSpark ? (crowd ? 5 : 10) : (heavy ? (crowd ? 2 : 4) : 1));
   if (heavy) state.shake = Math.max(state.shake, killSpark ? 0.52 : (crowd ? 0.14 : 0.24));
 
@@ -1992,6 +2939,7 @@ function spawnProjectile(owner, type, x, y, vx, vy, opts={}) {
   else mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: opts.color || 0x38bdf8 }));
   mesh.position.set(x, y, 0); scene.add(mesh);
   state.projectiles.push({
+    id: Math.random().toString(36).slice(2,7),
     type, ownerId: owner.id, mesh, x, y, vx, vy, grav: opts.grav || 0, r: opts.r || 0.28,
     dmg: opts.dmg || 8, bkb: opts.bkb || 0.14, kbg: opts.kbg || 0.0022, stun: opts.stun || 0,
     homing: opts.homing || false, life: opts.life || 110, bounces: opts.bounces || 0, pillar: opts.pillar || false
@@ -2278,19 +3226,22 @@ function checkCollisions(f, dropThrough, prevY=f.y) {
   else f.grounded = false;
 }
 
+function triggerKOEffect(f) {
+  const bx = Math.max(-15.5, Math.min(15.5, f.x)), by = Math.max(-8.5, Math.min(12.5, f.y));
+  SFX.koExplosion();
+  state.shake = Math.max(state.shake, 0.72);
+  state.hitstop = Math.max(state.hitstop, state.fighters.length > 4 ? 4 : 8);
+  state.impactFrameTimer = state.fighters.length > 4 ? 6 : 10;
+  state.impactKill = true;
+  const proj = new THREE.Vector3(bx * 0.75, by * 0.75, 0).project(camera);
+  state.impactScreenPos = { x: Math.max(0.1, Math.min(0.9, proj.x * 0.5 + 0.5)), y: Math.max(0.1, Math.min(0.9, -proj.y * 0.5 + 0.5)) };
+  spawnKOBlastBeam(bx, by, f.stats.hex); spawnMeleeBurst(bx, by, true, true, f.stats.hex);
+  if (gameConfig.stage === 'umingle') pushUmingleChat('Chat', `${f.stats.name.toUpperCase()} GOT SKIPPED!! 💀`, '#ef4444');
+}
+
 function checkBlastZones(f) {
   if (f.x < -17.5 || f.x > 17.5 || f.y > 15.0 || f.y < -10.5) {
-    const bx = Math.max(-15.5, Math.min(15.5, f.x)), by = Math.max(-8.5, Math.min(12.5, f.y));
-    SFX.koExplosion();
-    state.shake = 0.72;
-    state.hitstop = Math.max(state.hitstop, state.fighters.length > 4 ? 4 : 8);
-    state.impactFrameTimer = state.fighters.length > 4 ? 6 : 10;
-    state.impactKill = true;
-    const proj = new THREE.Vector3(bx * 0.75, by * 0.75, 0).project(camera);
-    state.impactScreenPos = { x: Math.max(0.1, Math.min(0.9, proj.x * 0.5 + 0.5)), y: Math.max(0.1, Math.min(0.9, -proj.y * 0.5 + 0.5)) };
-    spawnKOBlastBeam(bx, by, f.stats.hex); spawnMeleeBurst(bx, by, true, true, f.stats.hex);
-    if (gameConfig.stage === 'umingle') pushUmingleChat('Chat', `${f.stats.name.toUpperCase()} GOT SKIPPED!! 💀`, '#ef4444');
-
+    triggerKOEffect(f);
     f.stocks--; f.hasFinalSmash = false;
     if (f.lastHitBy >= 0 && state.fighters[f.lastHitBy]) state.fighters[f.lastHitBy].kos++;
     f.state = 'dead'; f.move = null; f.respawnTimer = 70;
@@ -2356,6 +3307,113 @@ function updateWorldObjects() {
   updateVFX();
 }
 
+// ============================================================
+// HOST -> CLIENT SNAPSHOT BROADCAST & CLIENT SYNC
+// ============================================================
+function broadcastHostSnapshot() {
+  if (!net.connected || net.role !== 'host' || !net.conn) return;
+  net.conn.send({
+    type: 'snap',
+    frame: state.frame,
+    cd: state.countdown,
+    go: state.goTimer,
+    winId: state.winner ? state.winner.id : -1,
+    fs: state.finalSmashCutscene ? {
+      ownerId: state.finalSmashCutscene.owner.id,
+      oppId: state.finalSmashCutscene.opp ? state.finalSmashCutscene.opp.id : -1,
+      timer: state.finalSmashCutscene.timer,
+      totalDur: state.finalSmashCutscene.totalDur
+    } : null,
+    orb: state.smashOrb ? { x: +state.smashOrb.x.toFixed(2), y: +state.smashOrb.y.toFixed(2) } : null,
+    projs: state.projectiles.map(p => ({ id: p.id, type: p.type, x: +p.x.toFixed(2), y: +p.y.toFixed(2) })),
+    fighters: state.fighters.map(f => ({
+      x: +f.x.toFixed(3), y: +f.y.toFixed(3), vx: +f.vx.toFixed(3), vy: +f.vy.toFixed(3),
+      fc: f.facing, st: f.state, mv: f.move, mf: f.moveFrame,
+      dmg: +f.damage.toFixed(1), stk: f.stocks, kos: f.kos, dd: Math.round(f.dmgDealt),
+      inv: f.invuln, fs: f.hasFinalSmash, rz: Math.round(f.rizzGauge),
+      da: f.docAmmo, dr: f.docReload, rv: +f.revengeBuff.toFixed(2), sh: Math.round(f.shieldHP)
+    }))
+  });
+}
+
+function applyHostSnapshot(snap) {
+  if (state.screen !== 'play') return;
+  state.frame = snap.frame;
+
+  if (snap.cd > 0 && state.countdown !== snap.cd) {
+    if (snap.cd === 134) playAudioFromFolder('ready', () => SFX.countdown(false));
+    else if (snap.cd === 89) playAudioFromFolder('set', () => SFX.countdown(false));
+    else if (snap.cd === 44) playAudioFromFolder('rizz', () => SFX.countdown(true));
+  }
+  state.countdown = snap.cd;
+  state.goTimer = snap.go;
+
+  if (snap.winId >= 0 && !state.winner && state.fighters[snap.winId]) {
+    state.winner = state.fighters[snap.winId];
+    state.matchEndTimer = 40;
+  }
+
+  snap.fighters.forEach((sf, i) => {
+    const f = state.fighters[i];
+    if (!f) return;
+    if (sf.dmg > f.damage + 0.5) {
+      SFX.hitLight();
+      spawnMeleeBurst(sf.x, sf.y + 0.95, (sf.dmg - f.damage) >= 12, false);
+    }
+    if (sf.stk < f.stocks) triggerKOEffect(f);
+
+    f.x = sf.x; f.y = sf.y; f.vx = sf.vx; f.vy = sf.vy;
+    f.facing = sf.fc; f.state = sf.st; f.move = sf.mv; f.moveFrame = sf.mf;
+    f.damage = sf.dmg; f.stocks = sf.stk; f.kos = sf.kos; f.dmgDealt = sf.dd;
+    f.invuln = sf.inv; f.hasFinalSmash = sf.fs; f.rizzGauge = sf.rz;
+    f.docAmmo = sf.da; f.docReload = sf.dr; f.revengeBuff = sf.rv; f.shieldHP = sf.sh;
+  });
+
+  if (snap.orb) {
+    if (!net.clientOrbMesh) {
+      const { g } = createSmashOrbMesh();
+      net.clientOrbMesh = g; scene.add(g);
+    }
+    net.clientOrbMesh.position.set(snap.orb.x, snap.orb.y, 0);
+    net.clientOrbMesh.rotation.y += 0.05;
+  } else if (net.clientOrbMesh) {
+    scene.remove(net.clientOrbMesh); net.clientOrbMesh = null;
+  }
+
+  if (snap.fs && !state.finalSmashCutscene) {
+    const owner = state.fighters[snap.fs.ownerId];
+    const opp = snap.fs.oppId >= 0 ? state.fighters[snap.fs.oppId] : null;
+    if (owner) {
+      SFX.finalSmashActivate();
+      const { csGroup, actors, extra } = buildCutsceneProps(owner, opp);
+      state.finalSmashCutscene = { owner, charKey: owner.charKey, timer: snap.fs.timer, totalDur: snap.fs.totalDur || 108, group: csGroup, actors, opp, extra, exploded: false };
+    }
+  } else if (snap.fs && state.finalSmashCutscene) {
+    if (Math.abs(state.finalSmashCutscene.timer - snap.fs.timer) > 4) {
+      state.finalSmashCutscene.timer = snap.fs.timer;
+    }
+  } else if (!snap.fs && state.finalSmashCutscene) {
+    scene.remove(state.finalSmashCutscene.group);
+    if (state.finalSmashCutscene.owner.rig.boxingGloves) state.finalSmashCutscene.owner.rig.boxingGloves.forEach(g => g.visible = false);
+    if (state.finalSmashCutscene.owner.rig.handheldPhone) state.finalSmashCutscene.owner.rig.handheldPhone.visible = false;
+    state.finalSmashCutscene.owner.rig.model.scale.setScalar(state.finalSmashCutscene.owner.stats.scale);
+    state.finalSmashCutscene = null;
+  }
+
+  const activeIds = new Set(snap.projs.map(p => p.id));
+  for (const [id, mesh] of net.clientProjMeshes) {
+    if (!activeIds.has(id)) { scene.remove(mesh); net.clientProjMeshes.delete(id); }
+  }
+  for (const sp of snap.projs) {
+    let mesh = net.clientProjMeshes.get(sp.id);
+    if (!mesh) {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshBasicMaterial({ color: sp.type==='heart'?0xf43f5e:(sp.type==='doc'?0xf8fafc:0x38bdf8) }));
+      scene.add(mesh); net.clientProjMeshes.set(sp.id, mesh);
+    }
+    mesh.position.set(sp.x, sp.y, 0);
+  }
+}
+
 function lerp(a, b, t) { return a + (b - a) * t; }
 function animateFighterRig(f) {
   const r = f.rig;
@@ -2366,6 +3424,7 @@ function animateFighterRig(f) {
   r.fsAura.visible = !!f.hasFinalSmash;
   if (r.fsAura.visible) { r.fsAura.rotation.y += 0.08; r.fsAura.rotation.x += 0.06; r.fsAura.material.color.setHSL((state.frame*0.03)%1, 1, 0.55); }
   if (r.blueTapestry) r.blueTapestry.visible = (f.state === 'attack' && f.move === 'ub');
+  if (r.handheldPhone) r.handheldPhone.visible = (f.state === 'attack' && f.move === 'finalsmash' && state.finalSmashCutscene && !state.finalSmashCutscene.exploded);
 
   const targetYaw = f.facing > 0 ? 1.25 : -1.25;
   if (!(f.state === 'attack' && f.move === 'dsmash')) r.model.rotation.y = lerp(r.model.rotation.y, targetYaw, 0.35);
@@ -2393,7 +3452,21 @@ function animateFighterRig(f) {
   else if (f.state === 'ledge') { hipsY = 0.68; shLX = -2.8; shRX = -2.8; elLX = -0.2; elRX = -0.2; hipLX = 0.2; hipRX = 0.2; }
   else if (f.state === 'attack') {
     const mf = f.moveFrame, m = f.move;
-    if (m === 'finalsmash' && f.charKey === '1800johan') {
+    if (m === 'finalsmash' && f.charKey === 'nater4l') {
+      const cs = state.finalSmashCutscene;
+      const age = cs ? (cs.totalDur - cs.timer) : mf;
+      if (age < 25) {
+        torsoRotX = 0.10; shLX = -1.25; elLX = -0.95; shRX = -0.85; elRX = -0.85;
+      } else if (age < 56) {
+        const sw = (age - 25) / 31;
+        torsoRotX = 0.16; shLX = -1.25; elLX = -0.95;
+        shRX = -1.15; elRX = -0.65; shRZ = -0.45 + sw * 1.25;
+      } else if (age < 104) {
+        torsoRotX = -0.18; shLX = -0.5; elLX = -0.8; shRX = -1.75; elRX = -0.1;
+      } else {
+        torsoRotX = -0.32; shLX = -2.3; shRX = -2.3;
+      }
+    } else if (m === 'finalsmash' && f.charKey === '1800johan') {
       const pCycle = Math.sin(state.frame * 1.45);
       torsoRotX = 0.35; shLX = -1.55 + pCycle * 0.55; elLX = -0.15; shRX = -1.55 - pCycle * 0.55; elRX = -0.15;
     } else if (m === 'jab1') { torsoRotX = 0.25; shLX = -1.65; elLX = -0.1; shRX = 0.3; }
@@ -2430,16 +3503,32 @@ function animateFighterRig(f) {
 }
 
 function updateSmashCamera() {
-  if (state.finalSmashCutscene && state.finalSmashCutscene.opp) {
-    const opp = state.finalSmashCutscene.opp;
-    camState.x = lerp(camState.x, opp.x, 0.14);
-    camState.y = lerp(camState.y, opp.y + 0.95, 0.14);
-    camState.z = lerp(camState.z, 7.6, 0.14);
-    const sx = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
-    const sy = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
-    camera.position.set(camState.x + sx, camState.y + 0.6 + sy, camState.z);
-    camera.lookAt(camState.x, camState.y + 0.35, 0);
-    return;
+  if (state.finalSmashCutscene) {
+    const cs = state.finalSmashCutscene;
+    if (cs.charKey === 'nater4l' && cs.extra) {
+      const focusX = cs.extra.tx - cs.owner.facing * 0.55;
+      const focusY = cs.extra.ty + 1.35;
+      const targetZ = cs.exploded ? 12.2 : (cs.timer < 60 ? 8.2 : 9.4);
+      camState.x = lerp(camState.x, focusX, 0.12);
+      camState.y = lerp(camState.y, focusY, 0.12);
+      camState.z = lerp(camState.z, targetZ, 0.12);
+      const sx = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      const sy = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      camera.position.set(camState.x + sx, camState.y + 0.45 + sy, camState.z);
+      camera.lookAt(camState.x, camState.y + 0.25, 0);
+      return;
+    }
+    if (cs.opp) {
+      const opp = cs.opp;
+      camState.x = lerp(camState.x, opp.x, 0.14);
+      camState.y = lerp(camState.y, opp.y + 0.95, 0.14);
+      camState.z = lerp(camState.z, 7.6, 0.14);
+      const sx = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      const sy = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      camera.position.set(camState.x + sx, camState.y + 0.6 + sy, camState.z);
+      camera.lookAt(camState.x, camState.y + 0.35, 0);
+      return;
+    }
   }
 
   let minX = 99, maxX = -99, minY = 99, maxY = -99, count = 0;
@@ -2497,22 +3586,32 @@ function drawHUD() {
     hctx.restore();
   }
 
-  // Punchy Associated Callout Popup Text for EVERY Character's Ultimate!
-  if (state.finalSmashCutscene && state.finalSmashCutscene.timer > 14) {
+  if (state.finalSmashCutscene && state.finalSmashCutscene.timer > 8) {
     const cs = state.finalSmashCutscene;
     const cd = CHAR_DATA[cs.charKey];
-    const callout = cd.fsCallout;
-    const age = 108 - cs.timer;
+    let callout = cd.fsCallout;
+    let fillCol = cd.color;
+    if (cs.charKey === 'nater4l') {
+      const age = (cs.totalDur || 128) - cs.timer;
+      if (age >= 56) {
+        callout = cs.exploded ? "HEARTBREAKER!!" : "IT'S A MATCH!! ♥";
+        fillCol = '#fb7185';
+      } else {
+        callout = 'HINGE: SWIPE RIGHT!';
+        fillCol = '#c084fc';
+      }
+    }
+    const age = (cs.totalDur || 108) - cs.timer;
     const popScale = age < 8 ? (0.4 + (age / 8) * 0.72) : (age < 13 ? (1.12 - ((age-8)/5)*0.12) : 1.0);
     hctx.save();
-    hctx.translate(W * 0.5, H * 0.17);
+    hctx.translate(W * 0.5, H * 0.15);
     hctx.rotate(-0.045);
     hctx.scale(popScale, popScale);
     hctx.textAlign = 'center';
     hctx.font = `italic 900 ${Math.min(78, Math.max(40, W * 0.056))}px sans-serif`;
     hctx.lineWidth = 12; hctx.strokeStyle = '#000';
     hctx.strokeText(callout, 0, 0);
-    hctx.fillStyle = cd.color;
+    hctx.fillStyle = fillCol;
     hctx.fillText(callout, 0, 0);
     hctx.restore();
   }
@@ -2623,11 +3722,12 @@ function showResults() {
       <b>#${i+1} ${getSlotLabel(f.id)} (${f.stats.name})</b> — KOs: ${f.kos} • Dmg Dealt: ${Math.round(f.dmgDealt)}% • Stocks: ${f.stocks}
     </div>
   `).join('');
+  document.getElementById('rematchBtn').classList.toggle('hidden', net.connected && net.role === 'client');
   document.getElementById('resultsOverlay').classList.remove('hidden');
 }
 
 // ============================================================
-// FIXED 60FPS GAME LOOP
+// FIXED 60FPS GAME LOOP (OFFLINE + HOST/CLIENT ONLINE P2P)
 // ============================================================
 let lastTime = 0, acc = 0, cssRot = 0;
 const STEP = 1000 / 60;
@@ -2636,14 +3736,45 @@ function tick() {
   if (state.screen === 'title' || state.screen === 'css') { cssRot += 0.02; return; }
   if (state.screen !== 'play') return;
 
+  if (net.connected && net.role === 'client') {
+    const localInp = readPlayerInput(0);
+    for (const k of ['tapUpJust','dedicatedJumpJust','attackJust','specialJust','smashJust']) {
+      if (localInp[k]) net.pendingClientEdges[k] = true;
+    }
+    if (net.conn) {
+      net.conn.send({
+        type: 'inp',
+        held: { left:localInp.left, right:localInp.right, up:localInp.up, down:localInp.down, attack:localInp.attack, special:localInp.special, shield:localInp.shield },
+        edges: net.pendingClientEdges
+      });
+      for (const k in net.pendingClientEdges) net.pendingClientEdges[k] = false;
+    }
+    if (state.winner) { state.matchEndTimer--; if (state.matchEndTimer <= 0) { showResults(); return; } }
+    if (state.shake > 0) state.shake *= 0.82;
+    if (state.finalSmashCutscene) updateFinalSmashCutscene();
+    updateVFX();
+    state.fighters.forEach(animateFighterRig);
+    updateSmashCamera();
+    for (const k in justPressed) justPressed[k] = false;
+    return;
+  }
+
   if (state.countdown > 0) {
-    if (state.countdown % 45 === 0) SFX.countdown(state.countdown <= 45);
+    if (state.countdown === 135) playAudioFromFolder('ready', () => SFX.countdown(false));
+    else if (state.countdown === 90) playAudioFromFolder('set', () => SFX.countdown(false));
+    else if (state.countdown === 45) playAudioFromFolder('rizz', () => SFX.countdown(true));
     state.countdown--;
     if (state.countdown === 0) { state.goTimer = 36; SFX.countdown(true); }
-    state.fighters.forEach(animateFighterRig); updateSmashCamera(); return;
+    state.fighters.forEach(animateFighterRig); updateSmashCamera();
+    if (net.connected && net.role === 'host' && state.countdown % 2 === 0) broadcastHostSnapshot();
+    return;
   }
   if (state.goTimer > 0) state.goTimer--;
-  if (state.winner) { state.matchEndTimer--; if (state.matchEndTimer <= 0) { showResults(); return; } }
+  if (state.winner) {
+    state.matchEndTimer--;
+    if (net.connected && net.role === 'host') broadcastHostSnapshot();
+    if (state.matchEndTimer <= 0) { showResults(); return; }
+  }
   if (state.hitstop > 0) { state.hitstop--; if (state.shake > 0) state.shake *= 0.85; updateSmashCamera(); return; }
 
   state.frame++;
@@ -2658,18 +3789,28 @@ function tick() {
       if (cs.opp) animateFighterRig(cs.opp);
     }
     updateSmashCamera();
+    if (net.connected && net.role === 'host' && state.frame % 2 === 0) broadcastHostSnapshot();
     for (const k in justPressed) justPressed[k] = false;
     return;
   }
 
   for (const f of state.fighters) {
-    const inp = f.isCPU ? computeCPUInput(f) : readPlayerInput(f.id);
+    let inp;
+    if (f.isCPU) {
+      inp = computeCPUInput(f);
+    } else if (f.id === 1 && net.connected && net.role === 'host') {
+      inp = { ...net.remoteHeld, ...net.remoteEdges };
+      for (const k in net.remoteEdges) net.remoteEdges[k] = false;
+    } else {
+      inp = readPlayerInput(f.id);
+    }
     updateFighter(f, inp);
   }
   updateWorldObjects();
   state.fighters.forEach(animateFighterRig);
   updateSmashCamera();
 
+  if (net.connected && net.role === 'host' && state.frame % 2 === 0) broadcastHostSnapshot();
   for (const k in justPressed) justPressed[k] = false;
 }
 
