@@ -417,9 +417,7 @@ function tryStartBgm() {
   bgmAudio.muted = audioSettings.musicMuted || mv <= 0;
   bgmAudio.play().then(() => {
     bgmStarted = true;
-  }).catch(() => {
-    // Browser blocked autoplay until first user gesture
-  });
+  }).catch(() => {});
 }
 
 function applyAudioVolumes() {
@@ -828,7 +826,8 @@ function joinOnlineMatch() {
   setOnlineStatus('Connecting to room ' + code + '...');
   net.peer = new Peer();
   net.peer.on('open', () => {
-    const c = net.peer.connect('umingle-brawls-' + code, { reliable: false });
+    // Use reliable channel so jump, double-jump, attack, and start packets never drop
+    const c = net.peer.connect('umingle-brawls-' + code, { reliable: true });
     net.conn = c;
     wireNetConnection(c);
   });
@@ -2493,6 +2492,16 @@ function triggerFinalSmash(f) {
   f.state = 'attack'; f.move = 'finalsmash'; f.moveFrame = 0;
 }
 
+function clampOutOfStageAfterCutscene(f) {
+  if (!state.stage) return;
+  const hw = state.stage.halfW;
+  if (f.x > -hw - 0.16 && f.x < hw + 0.16 && f.y < 0 && f.y > -0.95) {
+    f.y = 0;
+    f.vy = Math.max(0, f.vy);
+    f.grounded = true;
+  }
+}
+
 function updateFinalSmashCutscene() {
   const cs = state.finalSmashCutscene;
   if (!cs) return;
@@ -2630,12 +2639,16 @@ function updateFinalSmashCutscene() {
       ex.giantPhone.scale.multiplyScalar(0.95);
       for (const victim of state.fighters) {
         if (victim.id !== f.id && victim.state !== 'dead' && (victim.state === 'hitstun' || victim.state === 'tumble')) {
+          const prevY = victim.y;
           victim.vy += victim.stats.gravity * 0.85;
           victim.vx *= 0.985;
           victim.x += victim.vx;
           victim.y += victim.vy;
+          if (!(net.connected && net.role === 'client')) {
+            checkCollisions(victim, false, prevY);
+            checkBlastZones(victim);
+          }
           if (state.frame % 2 === 0) spawnShockRing(victim.x, victim.y + 0.9, 0xff1e6e, 0.09, 8);
-          if (!(net.connected && net.role === 'client')) checkBlastZones(victim);
         }
       }
     }
@@ -2643,6 +2656,7 @@ function updateFinalSmashCutscene() {
     if (cs.timer <= 0) {
       scene.remove(cs.group);
       if (f.rig.handheldPhone) f.rig.handheldPhone.visible = false;
+      clampOutOfStageAfterCutscene(f);
       f.state = f.grounded ? 'idle' : 'fall'; f.move = null;
       f.rig.model.scale.setScalar(f.stats.scale);
       state.finalSmashCutscene = null;
@@ -2703,6 +2717,7 @@ function updateFinalSmashCutscene() {
   if (cs.timer <= 0) {
     scene.remove(cs.group);
     if (f.rig.boxingGloves) f.rig.boxingGloves.forEach(g => g.visible = false);
+    clampOutOfStageAfterCutscene(f);
     f.state = f.grounded ? 'idle' : 'fall'; f.move = null;
     f.rig.model.scale.setScalar(f.stats.scale);
     state.finalSmashCutscene = null;
@@ -2732,13 +2747,13 @@ function createFighter(id, charKey, spawnX, facing, isCPU=false) {
   rig.root.position.set(spawnX, 3.0, 0);
   return {
     id, charKey, stats: s, rig, isCPU, slotCol: SLOT_COLORS[id],
-    x: spawnX, y: 3.0, vx: 0, vy: 0, facing,
+    x: spawnX, y: 3.0, netX: spawnX, netY: 3.0, vx: 0, vy: 0, facing,
     stocks: 3, damage: 0, dmgDealt: 0, kos: 0, lastHitBy: -1,
     grounded: false, jumpsLeft: 2, jumpSquat: 0, dropTimer: 0, fastFalling: false,
     invuln: 0, ledgeCooldown: 0, ledgeSide: 0,
     state: 'idle', stateTimer: 0, hitstun: 0, shieldHP: 100, respawnTimer: 0,
     move: null, moveFrame: 0, hitSet: new Set(),
-    comboStep: 0, comboWindow: 0, usedDoubleJumpFlip: false,
+    comboStep: 0, comboWindow: 0, usedDoubleJumpFlip: false, djFlipTimer: 0,
     hasFinalSmash: false, rizzGauge: 0, revengeBuff: 0, docAmmo: 8, docReload: 0, superArmor: false
   };
 }
@@ -2838,6 +2853,7 @@ function applyHit(attacker, defender, opts) {
   if (opts.angleDeg < 0 && defender.grounded) vy = Math.abs(vy) * 0.78;
 
   defender.vx = vx; defender.vy = vy; defender.grounded = false; defender.ledgeCooldown = 12; defender.move = null;
+  defender.djFlipTimer = 0; defender.usedDoubleJumpFlip = false;
   if (opts.stun) { defender.state = 'hitstun'; defender.hitstun = opts.stun; }
   else { defender.hitstun = Math.min(88, Math.floor(kb * 112)); defender.state = kb > 0.25 ? 'tumble' : 'hitstun'; }
 
@@ -2864,6 +2880,7 @@ function applyHit(attacker, defender, opts) {
 function startMove(f, moveName, dirOverride) {
   if (moveName === 'nb' && f.hasFinalSmash) { triggerFinalSmash(f); return; }
   f.state = 'attack'; f.move = moveName; f.moveFrame = 0; f.hitSet = new Set(); f.superArmor = false;
+  f.djFlipTimer = 0;
   if (dirOverride) f.facing = dirOverride;
   if (moveName === 'dash') f.vx = f.facing * (f.stats.runSpeed * 1.45);
   SFX.swing();
@@ -2973,7 +2990,15 @@ function updateMove(f, inp) {
   if (f.move === 'sb') {
     if (ck === 'nater4l' && f.moveFrame >= 3 && f.moveFrame <= 16) { f.vx = f.facing * 0.26; if (f.moveFrame%4===0) spawnShockRing(f.x, f.y+0.1, 0xf43f5e, 0.07, 7); }
     else if (ck === '1800johan') { if (f.moveFrame >= 4 && f.moveFrame <= 16) { f.vx = f.facing * 0.27; f.vy = Math.max(f.vy, 0.02); } }
-    else if (ck === 'hidekidocs' && f.moveFrame === 7) { f.x += f.facing * 2.2; f.facing *= -1; spawnShockRing(f.x, f.y+0.9, 0x2563eb, 0.14, 9); }
+    else if (ck === 'hidekidocs' && f.moveFrame === 7) {
+      const hw = state.stage.halfW;
+      let nx = f.x + f.facing * 2.2;
+      if (f.y < -0.18 && nx > -hw - 0.36 && nx < hw + 0.36) {
+        if (f.y >= -0.75) { f.y = 0; f.grounded = true; }
+        else nx = f.x < 0 ? -hw - 0.38 : hw + 0.38;
+      }
+      f.x = nx; f.facing *= -1; spawnShockRing(f.x, f.y+0.9, 0x2563eb, 0.14, 9);
+    }
     else if (ck === 'ametikin' && f.moveFrame >= 4 && f.moveFrame <= 14) {
       f.vx = f.facing * 0.28; f.vy = 0;
       if (f.moveFrame % 4 === 0) {
@@ -3104,35 +3129,39 @@ function updateFighter(f, inp) {
   if (f.invuln > 0) f.invuln--; if (f.ledgeCooldown > 0) f.ledgeCooldown--;
   if (f.comboWindow > 0) f.comboWindow--; else f.comboStep = 0;
   if (f.docReload > 0) { f.docReload--; if (f.docReload === 0) f.docAmmo = 8; }
+  if (f.djFlipTimer > 0) f.djFlipTimer--;
 
   if (f.state === 'dead') {
     f.respawnTimer--;
     if (f.respawnTimer <= 0 && f.stocks > 0) {
       f.x = (Math.random()-0.5) * 6; f.y = 6.5; f.vx = 0; f.vy = 0;
       f.damage = 0; f.jumpsLeft = 2; f.invuln = 110; f.state = 'fall'; f.move = null;
+      f.usedDoubleJumpFlip = false; f.djFlipTimer = 0;
       f.rizzGauge = 0; f.revengeBuff = 0; f.docAmmo = 8;
     }
     return;
   }
   if (f.state === 'hitstun' || f.state === 'tumble') {
+    const prevY = f.y;
     f.hitstun--; f.vy += f.stats.gravity * 0.85; f.vx *= 0.985; f.x += f.vx; f.y += f.vy;
-    checkCollisions(f, false);
+    checkCollisions(f, false, prevY);
     if (f.hitstun <= 0) f.state = f.grounded ? 'idle' : 'fall';
     if (f.state === 'tumble' && state.frame % 3 === 0) spawnShockRing(f.x, f.y + 0.9, 0xffffff, 0.05, 7);
     checkBlastZones(f); return;
   }
   if (f.state === 'ledge') {
     f.stateTimer++; f.vx = 0; f.vy = 0;
-    if (inp.dedicatedJumpJust || inp.tapUpJust) { f.state = 'jump'; f.vy = f.stats.jumpForce; f.jumpsLeft = 1; f.ledgeCooldown = 25; SFX.jump(); }
+    if (inp.dedicatedJumpJust || inp.tapUpJust) { f.state = 'jump'; f.vy = f.stats.jumpForce; f.jumpsLeft = 1; f.ledgeCooldown = 25; SFX.jump(); spawnShockRing(f.x, f.y + 0.1, 0xe2e8f0, 0.08, 8); }
     else if (inp.left || inp.right || inp.attackJust) { f.y = 0; f.x += f.ledgeSide * 0.65; f.grounded = true; f.state = 'idle'; f.ledgeCooldown = 20; }
     else if (inp.down) { f.state = 'fall'; f.ledgeCooldown = 25; }
     return;
   }
   if (f.state === 'attack') {
+    const prevY = f.y;
     updateMove(f, inp); if (f.state !== 'attack') return;
     if (!f.grounded && f.move !== 'finalsmash') { if (f.move !== 'ub' && f.move !== 'sb') f.vy = Math.max(f.stats.fallSpeed, f.vy + f.stats.gravity); }
     else if (f.move !== 'dash' && f.move !== 'sb') f.vx *= 0.82;
-    f.x += f.vx; f.y += f.vy; checkCollisions(f, false); checkBlastZones(f); return;
+    f.x += f.vx; f.y += f.vy; checkCollisions(f, false, prevY); checkBlastZones(f); return;
   }
   if (f.jumpSquat > 0) {
     f.jumpSquat--;
@@ -3140,7 +3169,7 @@ function updateFighter(f, inp) {
     if (inp.smashJust)  { f.jumpSquat = 0; startMove(f, 'usmash'); return; }
     if (inp.specialJust){ f.jumpSquat = 0; startMove(f, 'ub'); return; }
     if (f.jumpSquat === 0) {
-      f.vy = f.stats.jumpForce; f.grounded = false; f.jumpsLeft = 1; f.usedDoubleJumpFlip = false;
+      f.vy = f.stats.jumpForce; f.grounded = false; f.jumpsLeft = 1; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0;
       f.state = 'jump'; f.fastFalling = false; SFX.jump(); spawnShockRing(f.x, f.y + 0.06, 0xe2e8f0, 0.08, 8);
     }
     return;
@@ -3186,10 +3215,10 @@ function updateFighter(f, inp) {
       const wantTapJump = gameConfig.tapJump && inp.tapUpJust;
       if (inp.dedicatedJumpJust || wantTapJump) {
         if (f.grounded) {
-          if (inp.dedicatedJumpJust) { f.vy = f.stats.jumpForce; f.grounded = false; f.jumpsLeft = 1; f.usedDoubleJumpFlip = false; f.state = 'jump'; f.fastFalling = false; SFX.jump(); spawnShockRing(f.x, f.y + 0.06, 0xe2e8f0, 0.08, 8); }
+          if (inp.dedicatedJumpJust) { f.vy = f.stats.jumpForce; f.grounded = false; f.jumpsLeft = 1; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.state = 'jump'; f.fastFalling = false; SFX.jump(); spawnShockRing(f.x, f.y + 0.06, 0xe2e8f0, 0.08, 8); }
           else f.jumpSquat = 5;
         } else if (f.jumpsLeft > 0) {
-          f.vy = f.stats.dJumpForce; f.jumpsLeft--; f.usedDoubleJumpFlip = true; f.state = 'jump'; f.fastFalling = false;
+          f.vy = f.stats.dJumpForce; f.jumpsLeft--; f.usedDoubleJumpFlip = true; f.djFlipTimer = 18; f.state = 'jump'; f.fastFalling = false;
           if (inp.left) f.facing = -1; if (inp.right) f.facing = 1; SFX.jump(); spawnShockRing(f.x, f.y + 0.1, 0xffffff, 0.11, 9);
         }
       }
@@ -3210,20 +3239,46 @@ function updateFighter(f, inp) {
 
 function checkCollisions(f, dropThrough, prevY=f.y) {
   const st = state.stage, hw = st.halfW; let onGround = false;
-  if (f.x > -hw - 0.15 && f.x < hw + 0.15 && f.vy <= 0 && prevY >= -0.25 && f.y <= 0) { f.y = 0; f.vy = 0; onGround = true; }
-  if (f.y < -0.25 && f.y > -3.5) {
-    if (f.x > -hw - 0.45 && f.x < -hw + 0.4 && f.vx > 0) { f.x = -hw - 0.45; f.vx = 0; }
-    if (f.x < hw + 0.45 && f.x > hw - 0.4 && f.vx < 0) { f.x = hw + 0.45; f.vx = 0; }
+
+  // 1. Solid main stage floor (top surface at y = 0)
+  if (f.x > -hw - 0.16 && f.x < hw + 0.16 && f.vy <= 0 && prevY >= -0.28 && f.y <= 0) {
+    f.y = 0;
+    if (f.vy < -0.34 && (f.state === 'hitstun' || f.state === 'tumble')) {
+      f.vy = Math.min(0.32, Math.abs(f.vy) * 0.45);
+      spawnShockRing(f.x, 0.05, 0xffffff, 0.14, 10);
+    } else {
+      f.vy = 0;
+      onGround = true;
+    }
   }
+
+  // 2. Solid stage interior & side wall protection (prevents tunneling through deck or walls while keeping ledge grabs at +-(hw + 0.38) clean)
+  if (f.x > -hw - 0.34 && f.x < hw + 0.34 && f.y < -0.25 && f.y > -3.5) {
+    if (f.y > -0.95 && f.x > -hw + 0.25 && f.x < hw - 0.25) {
+      f.y = 0;
+      if (f.vy < 0) f.vy = 0;
+      onGround = true;
+    } else {
+      if (f.x <= 0) { f.x = -hw - 0.36; if (f.vx > 0) f.vx = 0; }
+      else { f.x = hw + 0.36; if (f.vx < 0) f.vx = 0; }
+    }
+  }
+
+  // 3. Ledge grab
   if (!onGround && f.vy < 0 && f.ledgeCooldown <= 0 && f.state !== 'hitstun' && f.state !== 'tumble') {
-    if (Math.abs(f.x - (-hw)) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = -hw - 0.38; f.y = -1.15; f.facing = 1; f.ledgeSide = 1; f.jumpsLeft = 2; f.invuln = 35; return; }
-    if (Math.abs(f.x - hw) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = hw + 0.38; f.y = -1.15; f.facing = -1; f.ledgeSide = -1; f.jumpsLeft = 2; f.invuln = 35; return; }
+    if (Math.abs(f.x - (-hw)) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = -hw - 0.38; f.y = -1.15; f.facing = 1; f.ledgeSide = 1; f.jumpsLeft = 2; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.invuln = 35; return; }
+    if (Math.abs(f.x - hw) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = hw + 0.38; f.y = -1.15; f.facing = -1; f.ledgeSide = -1; f.jumpsLeft = 2; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.invuln = 35; return; }
   }
+
+  // 4. Pass-through platforms
   if (!dropThrough && f.vy <= 0) {
-    for (const p of st.plats) { if (f.x >= p.x1 - 0.15 && f.x <= p.x2 + 0.15 && prevY >= p.y - 0.18 && f.y <= p.y) { f.y = p.y; f.vy = 0; onGround = true; } }
+    for (const p of st.plats) { if (f.x >= p.x1 - 0.15 && f.x <= p.x2 + 0.15 && prevY >= p.y - 0.22 && f.y <= p.y) { f.y = p.y; f.vy = 0; onGround = true; } }
   }
-  if (onGround) { if (!f.grounded && f.state === 'helpless') f.state = 'idle'; f.grounded = true; f.jumpsLeft = 2; f.usedDoubleJumpFlip = false; f.fastFalling = false; }
-  else f.grounded = false;
+
+  if (onGround) {
+    if (!f.grounded && f.state === 'helpless') f.state = 'idle';
+    f.grounded = true; f.jumpsLeft = 2; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.fastFalling = false;
+  } else f.grounded = false;
 }
 
 function triggerKOEffect(f) {
@@ -3244,7 +3299,7 @@ function checkBlastZones(f) {
     triggerKOEffect(f);
     f.stocks--; f.hasFinalSmash = false;
     if (f.lastHitBy >= 0 && state.fighters[f.lastHitBy]) state.fighters[f.lastHitBy].kos++;
-    f.state = 'dead'; f.move = null; f.respawnTimer = 70;
+    f.state = 'dead'; f.move = null; f.respawnTimer = 70; f.djFlipTimer = 0; f.usedDoubleJumpFlip = false;
     if (state.fighters.length >= 2) {
       const alive = state.fighters.filter(o => o.stocks > 0);
       if (alive.length <= 1 && !state.winner) { state.winner = alive[0] || f; state.matchEndTimer = 95; }
@@ -3312,6 +3367,7 @@ function updateWorldObjects() {
 // ============================================================
 function broadcastHostSnapshot() {
   if (!net.connected || net.role !== 'host' || !net.conn) return;
+  if (net.conn.dataChannel && net.conn.dataChannel.bufferedAmount > 8192) return;
   net.conn.send({
     type: 'snap',
     frame: state.frame,
@@ -3329,6 +3385,7 @@ function broadcastHostSnapshot() {
     fighters: state.fighters.map(f => ({
       x: +f.x.toFixed(3), y: +f.y.toFixed(3), vx: +f.vx.toFixed(3), vy: +f.vy.toFixed(3),
       fc: f.facing, st: f.state, mv: f.move, mf: f.moveFrame,
+      dj: f.usedDoubleJumpFlip ? 1 : 0, dt: f.djFlipTimer, jl: f.jumpsLeft, gr: f.grounded ? 1 : 0,
       dmg: +f.damage.toFixed(1), stk: f.stocks, kos: f.kos, dd: Math.round(f.dmgDealt),
       inv: f.invuln, fs: f.hasFinalSmash, rz: Math.round(f.rizzGauge),
       da: f.docAmmo, dr: f.docReload, rv: +f.revengeBuff.toFixed(2), sh: Math.round(f.shieldHP)
@@ -3338,7 +3395,9 @@ function broadcastHostSnapshot() {
 
 function applyHostSnapshot(snap) {
   if (state.screen !== 'play') return;
-  state.frame = snap.frame;
+  if (Math.abs(snap.frame - state.frame) > 3 || snap.cd > 0) {
+    state.frame = snap.frame;
+  }
 
   if (snap.cd > 0 && state.countdown !== snap.cd) {
     if (snap.cd === 134) playAudioFromFolder('ready', () => SFX.countdown(false));
@@ -3356,14 +3415,44 @@ function applyHostSnapshot(snap) {
   snap.fighters.forEach((sf, i) => {
     const f = state.fighters[i];
     if (!f) return;
+
     if (sf.dmg > f.damage + 0.5) {
       SFX.hitLight();
       spawnMeleeBurst(sf.x, sf.y + 0.95, (sf.dmg - f.damage) >= 12, false);
     }
     if (sf.stk < f.stocks) triggerKOEffect(f);
 
-    f.x = sf.x; f.y = sf.y; f.vx = sf.vx; f.vy = sf.vy;
+    // Detect jump, double-jump, landing, and attacks on Client for crisp animations, rings & SFX!
+    const justDoubleJumped = (!f.usedDoubleJumpFlip && !!sf.dj) || (sf.dt > 12 && f.djFlipTimer <= 2) || (sf.jl < f.jumpsLeft && !sf.gr && sf.vy > 0.08);
+    if (justDoubleJumped) {
+      SFX.jump();
+      spawnShockRing(sf.x, sf.y + 0.1, 0xffffff, 0.11, 9);
+      f.djFlipTimer = Math.max(f.djFlipTimer, sf.dt || 18);
+    } else if (f.grounded && !sf.gr && sf.vy > 0.12) {
+      SFX.jump();
+      spawnShockRing(sf.x, sf.y + 0.06, 0xe2e8f0, 0.08, 8);
+    } else if (!f.grounded && !!sf.gr && f.state === 'attack') {
+      spawnShockRing(sf.x, sf.y + 0.05, 0xcbd5e1, 0.08, 8);
+    }
+
+    if (sf.st === 'attack' && sf.mv && (sf.mv !== f.move || sf.mf < f.moveFrame)) {
+      SFX.swing();
+    }
+
+    f.netX = sf.x;
+    f.netY = sf.y;
+    if (Math.hypot(sf.x - f.x, sf.y - f.y) > 3.2 || sf.st === 'dead' || f.state === 'dead' || state.countdown > 0) {
+      f.x = sf.x;
+      f.y = sf.y;
+    }
+
+    f.vx = sf.vx; f.vy = sf.vy;
     f.facing = sf.fc; f.state = sf.st; f.move = sf.mv; f.moveFrame = sf.mf;
+    f.usedDoubleJumpFlip = !!sf.dj;
+    if (sf.dt > f.djFlipTimer) f.djFlipTimer = sf.dt;
+    else if (!sf.dj) f.djFlipTimer = 0;
+    f.jumpsLeft = sf.jl;
+    f.grounded = !!sf.gr;
     f.damage = sf.dmg; f.stocks = sf.stk; f.kos = sf.kos; f.dmgDealt = sf.dd;
     f.invuln = sf.inv; f.hasFinalSmash = sf.fs; f.rizzGauge = sf.rz;
     f.docAmmo = sf.da; f.docReload = sf.dr; f.revengeBuff = sf.rv; f.shieldHP = sf.sh;
@@ -3442,9 +3531,16 @@ function animateFighterRig(f) {
     hipLX = s * 0.95; kneeLX = Math.max(0, -s * 0.85) + 0.15; hipRX = -s * 0.95; kneeRX = Math.max(0, s * 0.85) + 0.15;
     shLX = -s * 0.85; elLX = -1.1; shRX = s * 0.85; elRX = -1.1;
   } else if (f.state === 'jump' || f.state === 'fall' || f.state === 'helpless') {
-    if (f.usedDoubleJumpFlip && f.state === 'jump') hipsRotX = state.frame * 0.45;
-    torsoRotX = f.vy > 0 ? -0.1 : 0.18; hipLX = -0.55; kneeLX = 0.95; hipRX = 0.25; kneeRX = 0.45;
-    shLX = -0.9; shRX = -0.9; elLX = -0.5; elRX = -0.5;
+    if (f.djFlipTimer > 0) {
+      const p = 1 - (f.djFlipTimer / 18);
+      hipsRotX = p * Math.PI * 2;
+      torsoRotX = 0.35;
+      hipLX = -1.05; kneeLX = 1.65; hipRX = -1.05; kneeRX = 1.65;
+      shLX = -1.2; shRX = -1.2; elLX = -1.1; elRX = -1.1;
+    } else {
+      torsoRotX = f.vy > 0 ? -0.1 : 0.18; hipLX = -0.55; kneeLX = 0.95; hipRX = 0.25; kneeRX = 0.45;
+      shLX = -0.9; shRX = -0.9; elLX = -0.5; elRX = -0.5;
+    }
   } else if (f.state === 'shield') {
     hipsY = 0.82; torsoRotX = 0.25; shLX = -1.1; shRX = -1.1; elLX = -1.3; elRX = -1.3; hipLX = -0.45; kneeLX = 0.85; hipRX = -0.45; kneeRX = 0.85;
   } else if (f.state === 'hitstun') { torsoRotX = -0.45; headRotX = -0.35; shLX = -1.6; shRX = -1.6; }
@@ -3488,7 +3584,8 @@ function animateFighterRig(f) {
   }
 
   const sm = 0.42;
-  r.hips.position.y = lerp(r.hips.position.y, hipsY, sm); r.hips.rotation.x = hipsRotX;
+  r.hips.position.y = lerp(r.hips.position.y, hipsY, sm);
+  r.hips.rotation.x = (hipsRotX !== 0) ? hipsRotX : lerp(r.hips.rotation.x, 0, sm);
   r.torso.rotation.x = lerp(r.torso.rotation.x, torsoRotX, sm); r.head.rotation.x = lerp(r.head.rotation.x, headRotX, sm);
   r.armL.shoulder.rotation.x = lerp(r.armL.shoulder.rotation.x, shLX, sm); r.armL.shoulder.rotation.z = lerp(r.armL.shoulder.rotation.z, shLZ, sm); r.armL.elbow.rotation.x = lerp(r.armL.elbow.rotation.x, elLX, sm);
   r.armR.shoulder.rotation.x = lerp(r.armR.shoulder.rotation.x, shRX, sm); r.armR.shoulder.rotation.z = lerp(r.armR.shoulder.rotation.z, shRZ, sm); r.armR.elbow.rotation.x = lerp(r.armR.elbow.rotation.x, elRX, sm);
@@ -3749,9 +3846,28 @@ function tick() {
       });
       for (const k in net.pendingClientEdges) net.pendingClientEdges[k] = false;
     }
+    if (state.countdown <= 0) state.frame++;
     if (state.winner) { state.matchEndTimer--; if (state.matchEndTimer <= 0) { showResults(); return; } }
     if (state.shake > 0) state.shake *= 0.82;
     if (state.finalSmashCutscene) updateFinalSmashCutscene();
+
+    // Smooth 60fps client interpolation, double-jump flip timer, and slash arcs
+    state.fighters.forEach(f => {
+      if (f.djFlipTimer > 0) f.djFlipTimer--;
+      if (f.state !== 'dead' && !state.finalSmashCutscene && state.countdown <= 0) {
+        f.x = lerp(f.x + f.vx * 0.55, f.netX, 0.45);
+        f.y = lerp(f.y + f.vy * 0.55, f.netY, 0.45);
+        if (f.state === 'attack' && f.move) {
+          f.moveFrame++;
+          const md = getMoveData(f);
+          if (md.arc && f.moveFrame === md.start) {
+            spawnSlashArc(f.x + f.facing * (md.rx*0.65), f.y + md.ry, f.facing, md.arc.c, md.arc.r, md.arc.rot, f.move==='dsmash'?1.2:0.2, 9);
+          }
+        }
+      }
+      if (f.state === 'tumble' && state.frame % 3 === 0) spawnShockRing(f.x, f.y + 0.9, 0xffffff, 0.05, 7);
+    });
+
     updateVFX();
     state.fighters.forEach(animateFighterRig);
     updateSmashCamera();
