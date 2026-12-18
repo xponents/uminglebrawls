@@ -541,12 +541,14 @@ function resetAudioDefaults() {
 
 function initAudio() {
   if (!actx) {
-    actx = new AudioCtx();
-    sfxGain = actx.createGain();
-    sfxGain.connect(actx.destination);
-    applyAudioVolumes();
+    try {
+      actx = new AudioCtx();
+      sfxGain = actx.createGain();
+      sfxGain.connect(actx.destination);
+      applyAudioVolumes();
+    } catch(e) {}
   }
-  if (actx.state === 'suspended') actx.resume();
+  if (actx && actx.state === 'suspended') actx.resume();
   tryStartBgm();
 }
 
@@ -567,10 +569,12 @@ const AUDIO_FILES = {
 };
 
 let activeVoiceAudio = null;
-let pendingIntroAudio = false;
 let introPlayed = false;
+let introTriggered = false;
+let introAudioObj = null;
 
 function playAudioFromFolder(key, fallbackFn, isIntro=false) {
+  if (isIntro && introPlayed) return;
   const base = AUDIO_FILES[key];
   if (!base) { if (fallbackFn) fallbackFn(); return; }
 
@@ -582,20 +586,29 @@ function playAudioFromFolder(key, fallbackFn, isIntro=false) {
       if (fallbackFn) fallbackFn();
       return;
     }
+    if (isIntro && introPlayed) return;
+
     const a = new Audio(base + exts[idx++]);
-    a.volume = Math.max(0, Math.min(1, 0.85 * getEffectiveSfxVol()));
+    a.volume = Math.max(0, Math.min(1, 0.75 * getEffectiveSfxVol()));
     a.onerror = tryNext;
     a.play().then(() => {
-      if (!isIntro) {
-        if (activeVoiceAudio && activeVoiceAudio !== a) { activeVoiceAudio.pause(); activeVoiceAudio.currentTime = 0; }
-        activeVoiceAudio = a;
-      } else {
+      if (isIntro) {
         introPlayed = true;
-        pendingIntroAudio = false;
+        if (introAudioObj && introAudioObj !== a) {
+          try { introAudioObj.pause(); } catch(e) {}
+        }
+        introAudioObj = a;
+      } else {
+        if (activeVoiceAudio && activeVoiceAudio !== a) {
+          try { activeVoiceAudio.pause(); activeVoiceAudio.currentTime = 0; } catch(e) {}
+        }
+        activeVoiceAudio = a;
       }
     }).catch(err => {
-      if (err && err.name === 'NotAllowedError' && isIntro) {
-        pendingIntroAudio = true;
+      if (err && err.name === 'NotAllowedError') {
+        if (isIntro) {
+          introTriggered = false; // Allow first gesture to trigger it
+        }
       } else {
         tryNext();
       }
@@ -604,27 +617,30 @@ function playAudioFromFolder(key, fallbackFn, isIntro=false) {
   tryNext();
 }
 
+function playIntroVoiceOnce() {
+  if (introTriggered || introPlayed) return;
+  introTriggered = true;
+  playAudioFromFolder('umingle_rizz', null, true);
+}
+
+// Start BGM & intro sound cleanly once upon load
 window.addEventListener('load', () => {
   syncAudioUI();
-  tryStartBgm().then(started => {
-    if (started) {
-      setTimeout(() => { if (!introPlayed) playAudioFromFolder('umingle_rizz', null, true); }, 280);
-    } else {
-      pendingIntroAudio = true;
-    }
-  });
-});
-function unlockIntroOnFirstGesture() {
   initAudio();
-  if (pendingIntroAudio && !introPlayed) {
-    pendingIntroAudio = false;
-    tryStartBgm().finally(() => {
-      setTimeout(() => { if (!introPlayed) playAudioFromFolder('umingle_rizz', null, true); }, 280);
-    });
+  tryStartBgm();
+  playIntroVoiceOnce();
+});
+
+// Gesture fallback only if browser autoplay blocked the initial load attempt
+function onFirstGestureUnlock() {
+  initAudio();
+  tryStartBgm();
+  if (!introPlayed) {
+    playIntroVoiceOnce();
   }
 }
-window.addEventListener('pointerdown', unlockIntroOnFirstGesture, { once: true });
-window.addEventListener('keydown', unlockIntroOnFirstGesture, { once: true });
+window.addEventListener('pointerdown', onFirstGestureUnlock, { once: true });
+window.addEventListener('keydown', onFirstGestureUnlock, { once: true });
 
 function playTone(freq, endFreq, dur, type='square', vol=0.11, delay=0) {
   if (!actx || !sfxGain) return;
@@ -783,11 +799,11 @@ const CHAR_DATA = {
     gravity: -0.0185, fallSpeed: -0.30, fastFall: -0.44,
     dmgMult: 1.38, airDmgMult: 1.32, kbMult: 1.24, speedMult: 1.16, rangeMult: 1.08,
     width: 0.86, scale: 1.04,
-    desc: 'WT 116 (Super Heavy) • 1.38x Power • 7-Second Live Fortnite Raid Wave & Twitch Ban Revenge!'
+    desc: 'WT 116 (Super Heavy) • 1.38x Power • 4.5s Compact Fortnite Raid Stampede & Twitch Ban Revenge!'
   },
   taterbtw: {
     name: 'TaderBTW', title: 'Allegation Archivist', arch: 'Robin',
-    color: '#f97316', hex: 0xf97316, fsCallout: '80-PAGE EXPOSED!',
+    color: '#f97316', hex: 0xf97316, fsCallout: 'DOCUMENT DROPPED!',
     weight: 95, runSpeed: 0.118, groundAccel: 0.024, traction: 0.75,
     airSpeed: 0.120, airAccel: 0.014, jumpForce: 0.335, dJumpForce: 0.31,
     gravity: -0.0168, fallSpeed: -0.26, fastFall: -0.39,
@@ -1527,7 +1543,6 @@ function makeUmingleOrbLogoTexture() {
   const x = c.getContext('2d');
   x.clearRect(0, 0, 256, 256);
 
-  // Circular clip so the Sprite renders as a clean glowing purple medallion!
   x.save();
   x.beginPath();
   x.arc(128, 128, 114, 0, Math.PI * 2);
@@ -1544,7 +1559,6 @@ function makeUmingleOrbLogoTexture() {
   glow.addColorStop(1, 'rgba(76, 29, 149, 0)');
   x.fillStyle = glow; x.fillRect(0, 0, 256, 256);
 
-  // Thick bright white Umingle speech-bubble outline with bottom-left tail
   x.strokeStyle = '#ffffff';
   x.lineWidth = 17;
   x.lineJoin = 'round';
@@ -1560,14 +1574,12 @@ function makeUmingleOrbLogoTexture() {
   x.closePath();
   x.stroke();
 
-  // Three crisp white dots inside speech bubble
   x.fillStyle = '#ffffff';
   [92, 128, 164].forEach(dx => {
     x.beginPath(); x.arc(dx, 128, 12.5, 0, Math.PI * 2); x.fill();
   });
   x.restore();
 
-  // Crisp glowing outer rim around the purple badge
   x.strokeStyle = 'rgba(240, 171, 252, 0.92)';
   x.lineWidth = 8;
   x.beginPath();
@@ -3049,7 +3061,7 @@ function build3DStage(type) {
     return { halfW: hw, plats: plats.map(p => ({ x1: p.x - p.w/2, x2: p.x + p.w/2, y: p.y })) };
   }
 
-  // BATTLEFIELD STAGE (FLOATING SKY ISLAND — NO WATER PLANE UNDER z=0!)
+  // BATTLEFIELD STAGE
   hemiLight.intensity = 0.58; hemiLight.color.setHex(0xd8ecff); hemiLight.groundColor.setHex(0x2a3b4c);
   keyLight.intensity = 1.02; keyLight.color.setHex(0xfff0d4);
   fillLight.intensity = 0.38; fillLight.color.setHex(0x60a5fa);
@@ -3538,24 +3550,20 @@ function updateVFX() {
 function createSmashOrbMesh() {
   const g = new THREE.Group();
 
-  // Crisp glowing purple Umingle speech-bubble logo Sprite right at center (ALWAYS visible!)
   const coreSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: UMINGLE_ORB_TEX, transparent: true }));
   coreSprite.scale.set(0.96, 0.96, 1);
 
-  // Translucent outer purple crystal aura sphere (depthWrite: false so logo inside is 100% clear!)
   const outerGlow = new THREE.Mesh(
     new THREE.SphereGeometry(0.56, 24, 18),
     new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.24, depthWrite: false })
   );
 
-  // Triple gyroscopic neon rings orbiting the Umingle logo
   const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.042, 10, 28), new THREE.MeshBasicMaterial({ color: 0xf0abfc, transparent: true, opacity: 0.90 }));
   const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.032, 10, 28), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.78 }));
   ring2.rotation.x = Math.PI / 3;
   const ring3 = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.025, 8, 28), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }));
   ring3.rotation.y = Math.PI / 2.4;
 
-  // Orbiting diamond aura crystals
   const shards = new THREE.Group();
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -3620,7 +3628,7 @@ function damageSmashOrb(attacker, dmg) {
 }
 
 // ============================================================
-// DETAILED 3D MULTI-TARGET FINAL SMASH CINEMATICS + 7s FORTNITE RAID
+// DETAILED 3D FINAL SMASH CINEMATICS & 4.5s FORTNITE RAID STAMPEDE
 // ============================================================
 function makeHingeScreenBgTexture() {
   const c = document.createElement('canvas'); c.width = 360; c.height = 640;
@@ -3754,6 +3762,7 @@ function makeHingeMatchOverlayTexture(oppLabel) {
 
 function createDetailedFortniteKid(idx) {
   const kid = new THREE.Group();
+  kid.scale.setScalar(0.70 + (idx % 3) * 0.04);
   const shirtCols = [0x22c55e, 0x3b82f6, 0xfacc15, 0xec4899, 0x8b5cf6];
   const skinCols = [0xd4a688, 0x6b3e26, 0xf3cfb6];
   const shirtMat = new THREE.MeshStandardMaterial({ color: shirtCols[idx % shirtCols.length], roughness: 0.5 });
@@ -3782,17 +3791,17 @@ function createDetailedFortniteKid(idx) {
   return kid;
 }
 
-// Live 7-Second Left-to-Right Fortnite Raid Wave (Ultra Dan's Ultimate!)
+// 4.5-Second Compact Single Stacked Line Fortnite Raid (Ultra Dan's Ultimate!)
 function launchFortniteRaidWave(f) {
-  state.raidCalloutTimer = 95;
-  state.shake = Math.max(state.shake, 0.35);
-  spawnShockRing(f.x, f.y + 1.0, 0xfacc15, 0.32, 16);
+  state.raidCalloutTimer = 85;
+  state.shake = Math.max(state.shake, 0.30);
+  spawnShockRing(f.x, f.y + 1.0, 0xfacc15, 0.30, 16);
   if (gameConfig.stage === 'umingle') pushUmingleChat('Ultra Dan', 'FORTNITE SQUAD RAID GO!! 🗣️⛏️', '#facc15');
   state.fortniteRaids.push({
     ownerId: f.id,
-    originX: f.x,
-    originY: f.y,
-    timer: 420, // 7 full seconds at 60fps!
+    originY: f.y, // Strictly locked to Ultradan's activation Y-axis
+    timer: 270,   // Exactly 4.5 seconds (4 to 5 seconds) at 60fps!
+    spawnTimer: 130, // Spawns the single stacked line over ~2.1 seconds
     kids: [],
     hitCooldowns: {}
   });
@@ -3804,66 +3813,80 @@ function updateFortniteRaids() {
     const owner = state.fighters[raid.ownerId];
     raid.timer--;
 
-    // Continuously spawn screaming Fortnite kids for ~6.2s so the stream crosses the screen cleanly over 7s!
-    if (raid.timer > 48 && raid.timer % 3 === 0) {
-      const kIdx = Math.floor(Math.random() * 12);
-      const mesh = createDetailedFortniteKid(kIdx);
-      const sx = raid.originX - 1.2 + (Math.random() - 0.5) * 1.4;
-      const sy = Math.max(-1.8, Math.min(5.8, raid.originY + (Math.random() - 0.36) * 5.2));
-      mesh.position.set(sx, sy, (Math.random() - 0.5) * 1.1);
-      mesh.rotation.y = Math.PI / 2; // Facing RIGHT (+X)!
-      scene.add(mesh);
-      raid.kids.push({
-        id: Math.random().toString(36).slice(2, 8),
-        kIdx,
-        mesh,
-        x: sx,
-        y: sy,
-        vx: 0.27 + Math.random() * 0.11,
-        vy: (Math.random() - 0.5) * 0.012,
-        phase: Math.random() * Math.PI * 2
-      });
-      if (raid.timer % 18 === 0) SFX.squeakerChirp();
+    // Spawns from the far left edge of the screen where you cannot even see (x = -22.5 to -21.0)
+    // Confined to Dan's Y level, stacked randomly within Dan's ~1.55 height
+    if (raid.spawnTimer > 0) {
+      raid.spawnTimer--;
+      if (raid.spawnTimer % 6 === 0) {
+        const kIdx = Math.floor(Math.random() * 12);
+        const mesh = createDetailedFortniteKid(kIdx);
+
+        // Off-screen left edge
+        const sx = -22.5 + (Math.random() - 0.5) * 0.7;
+        // Stacked vertically on top of each other within a height slightly shorter than Dan (~1.5 units)
+        const stackTier = Math.random();
+        const sy = raid.originY + 0.06 + stackTier * 1.15;
+        const sz = (Math.random() - 0.5) * 0.55;
+
+        mesh.position.set(sx, sy, sz);
+        mesh.rotation.y = Math.PI / 2; // Rushing towards the RIGHT (+X)
+        scene.add(mesh);
+
+        raid.kids.push({
+          id: Math.random().toString(36).slice(2, 8),
+          kIdx,
+          mesh,
+          x: sx,
+          baseY: sy,
+          vx: 0.31 + (Math.random() - 0.5) * 0.03,
+          phase: Math.random() * Math.PI * 2
+        });
+
+        if (raid.spawnTimer % 24 === 0) SFX.squeakerChirp();
+      }
     }
 
-    // Decrement per-opponent hit cooldowns
+    // Per-opponent hit cooldowns for balanced combat
     for (const f of state.fighters) {
       if (raid.hitCooldowns[f.id] > 0) raid.hitCooldowns[f.id]--;
     }
 
-    // Move wave strictly left-to-right regardless of platforms/ground
+    // Move single stacked line from left to right
     for (let k = raid.kids.length - 1; k >= 0; k--) {
       const kd = raid.kids[k];
       kd.x += kd.vx;
-      kd.y += kd.vy + Math.sin(state.frame * 0.25 + kd.phase) * 0.018;
+      kd.y = kd.baseY + Math.sin(state.frame * 0.35 + kd.phase) * 0.025;
       kd.mesh.position.set(kd.x, kd.y, kd.mesh.position.z);
 
-      // Animate pumping legs & pickaxe swing
+      // Running animation
       const swing = Math.sin(state.frame * 0.55 + kd.phase);
       if (kd.mesh.userData.legL) kd.mesh.userData.legL.rotation.x = swing * 0.85;
       if (kd.mesh.userData.legR) kd.mesh.userData.legR.rotation.x = -swing * 0.85;
       if (kd.mesh.userData.pickGroup) kd.mesh.userData.pickGroup.rotation.x = -0.3 + swing * 0.65;
 
-      // Hit any opponent touching the Fortnite kid stream!
+      // Hit opponents cleanly within this compact stacked line
       for (const opp of state.fighters) {
         if (opp.id === raid.ownerId || opp.state === 'dead') continue;
         if ((raid.hitCooldowns[opp.id] || 0) > 0) continue;
-        if (Math.abs(kd.x - opp.x) < 0.72 && Math.abs(kd.y - (opp.y + 0.85)) < 1.05) {
-          raid.hitCooldowns[opp.id] = 16; // Can hit repeatedly every ~0.26s without instant 1-frame kill!
+        const dx = Math.abs(kd.x - opp.x);
+        const dy = Math.abs(kd.y + 0.25 - (opp.y + 0.85));
+        if (dx < 0.65 && dy < 0.85) {
+          raid.hitCooldowns[opp.id] = 26; // Balanced cooldown (~0.43s) so it doesn't instantly delete players
           applyHit(owner, opp, {
-            dmg: 10,
-            bkb: 0.24,
-            kbg: 0.0034,
-            angleDeg: 28,
-            forceDir: 1, // Knocked strongly left-to-right!
-            heavy: true,
+            dmg: 5.5,
+            bkb: 0.16,
+            kbg: 0.0022,
+            angleDeg: 35,
+            forceDir: 1, // Knocks cleanly to the right!
+            heavy: false,
             ignoreShield: false,
             isFinalSmash: false
           });
         }
       }
 
-      if (kd.x > 19.5) {
+      // Despawn once completely past the far right edge
+      if (kd.x > 22.5) {
         scene.remove(kd.mesh);
         raid.kids.splice(k, 1);
       }
@@ -4689,7 +4712,6 @@ function updateFinalSmashStartup(f, inp) {
   const md = getMoveData(f);
 
   if (ck === 'ultradan') {
-    // Ultra Dan strikes his summon flex while the 7-second Fortnite Raid wave streams across!
     f.vx *= 0.6; f.vy = 0;
     if (mf >= md.dur) {
       f.state = f.grounded ? 'idle' : 'fall';
@@ -5409,7 +5431,7 @@ function applyHostSnapshot(snap) {
     scene.remove(net.clientOrbMesh.g); net.clientOrbMesh = null;
   }
 
-  // Sync live 7s Fortnite Raid kids on client
+  // Synchronize Fortnite raiders on the client
   const activeRaidIds = new Set((snap.raids || []).map(r => r.id));
   for (const [id, mesh] of net.clientRaidMeshes) {
     if (!activeRaidIds.has(id)) { scene.remove(mesh); net.clientRaidMeshes.delete(id); }
@@ -6128,7 +6150,7 @@ function drawHUD() {
   }
 
   if (state.raidCalloutTimer > 0) {
-    const age = 95 - state.raidCalloutTimer;
+    const age = 85 - state.raidCalloutTimer;
     const popScale = age < 8 ? (0.4 + (age / 8) * 0.72) : (age < 13 ? (1.12 - ((age-8)/5)*0.12) : 1.0);
     hctx.save();
     hctx.translate(W * 0.5, H * 0.15);
