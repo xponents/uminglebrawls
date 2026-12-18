@@ -158,13 +158,13 @@
   }
   #audioModal { z-index: 36; }
   .online-box, .audio-box {
-    width: min(490px, 92vw); background: #0f172a; border: 3px solid #3b82f6;
+    width: min(520px, 92vw); background: #0f172a; border: 3px solid #3b82f6;
     border-radius: 14px; padding: 22px; text-align: center;
     box-shadow: 0 20px 50px rgba(0,0,0,0.85);
   }
   .audio-box { border-color: #a855f7; }
   .online-box h2, .audio-box h2 { font-size: 24px; font-style: italic; margin-bottom: 6px; color: #fde047; }
-  .online-box p, .audio-box p { font-size: 12.5px; color: #cbd5e1; margin-bottom: 16px; line-height: 1.45; }
+  .online-box p, .audio-box p { font-size: 12.5px; color: #cbd5e1; margin-bottom: 14px; line-height: 1.45; }
   .code-pill {
     font-size: 32px; font-weight: 900; letter-spacing: 6px; color: #4ade80;
     background: #020617; border: 2px dashed #22c55e; border-radius: 8px;
@@ -172,10 +172,20 @@
   }
   .join-row { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
   .join-input {
-    width: 145px; padding: 8px 12px; font-size: 18px; font-weight: 900; text-align: center;
+    width: 175px; padding: 8px 12px; font-size: 18px; font-weight: 900; text-align: center; text-transform: uppercase;
     background: #020617; color: #fff; border: 2px solid #475569; border-radius: 6px; letter-spacing: 3px;
   }
-  .online-status { font-size: 13px; font-weight: 800; color: #93c5fd; min-height: 20px; margin: 8px 0 14px; }
+  .online-status { font-size: 13px; font-weight: 800; color: #93c5fd; min-height: 20px; margin: 8px 0 10px; }
+  .online-lobby-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    margin: 10px 0 14px; background: rgba(2, 6, 23, 0.72); padding: 10px;
+    border-radius: 8px; border: 1.5px solid #334155;
+  }
+  .online-slot-pill {
+    font-size: 11px; font-weight: 900; padding: 6px 4px; border-radius: 6px;
+    background: #1e293b; color: #64748b; border: 1.5px solid #334155;
+  }
+  .online-slot-pill.occupied { color: #fff; border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.25); }
 
   .audio-row {
     background: rgba(2, 6, 23, 0.72); border: 2px solid #334155; border-radius: 10px;
@@ -241,7 +251,7 @@
         <span>MODE:</span>
         <button id="btn1P" class="m-btn active" onclick="setMode('1p')">1P + CPUs</button>
         <button id="btn2P" class="m-btn" onclick="setMode('2p')">2P Local</button>
-        <button id="btnOnline" class="m-btn online-btn" onclick="openOnlineModal()">🌐 Online P2P</button>
+        <button id="btnOnline" class="m-btn online-btn" onclick="openOnlineModal()">🌐 Online 8P</button>
       </div>
 
       <div class="css-bar-group">
@@ -291,11 +301,11 @@
     <div class="css-slots-row" id="cssSlotsRow"></div>
   </div>
 
-  <!-- ONLINE P2P MODAL -->
-  <div id="onlineModal" class="hidden">
+  <!-- ONLINE 8-PLAYER P2P MODAL -->
+  <div id="onlineModal" class="hidden" onclick="if(event.target===this) closeOnlineModal()">
     <div class="online-box">
-      <h2>🌐 ONLINE P2P BRAWL</h2>
-      <p>Works directly on GitHub Pages via WebRTC! Host creates a 4-digit room code; friend joins from their browser.</p>
+      <h2>🌐 ONLINE 8-PLAYER BRAWL</h2>
+      <p>Up to <b>8 players (P1–P8)</b> can join one room! Host shares the room code; each friend automatically joins the next open slot.</p>
 
       <div style="display:flex;gap:10px;justify-content:center;margin-bottom:10px;">
         <button class="m-btn online-btn" style="padding:8px 16px;font-size:12px;" onclick="hostOnlineMatch()">HOST ROOM</button>
@@ -304,15 +314,16 @@
 
       <div id="hostCodeBox" class="hidden">
         <div style="font-size:11px;color:#94a3b8;">SHARE THIS ROOM CODE:</div>
-        <div class="code-pill" id="hostCodeText">----</div>
+        <div class="code-pill" id="hostCodeText">------</div>
       </div>
 
       <div class="join-row">
-        <input type="text" id="joinCodeInput" class="join-input" maxlength="4" placeholder="CODE" />
+        <input type="text" id="joinCodeInput" class="join-input" maxlength="6" placeholder="CODE" />
         <button class="m-btn active" style="padding:8px 18px;font-size:13px;" onclick="joinOnlineMatch()">JOIN</button>
       </div>
 
       <div class="online-status" id="onlineStatus">Not connected (Offline mode)</div>
+      <div class="online-lobby-grid" id="onlineLobbyGrid"></div>
       <button class="m-btn" style="padding:7px 20px;" onclick="closeOnlineModal()">CLOSE</button>
     </div>
   </div>
@@ -357,7 +368,7 @@
   <div id="topQuickBar" class="hidden">
     <button class="mini-btn" style="border-color:#c084fc;" onclick="openAudioModal()">🔊 Audio</button>
     <button class="mini-btn" id="btnTapJumpHUD" onclick="toggleTapJump()">Tap Jump: ON</button>
-    <button class="mini-btn" onclick="backToMenu()">Fighter Select</button>
+    <button class="mini-btn" id="btnBackMenuHUD" onclick="leaveOrBackToMenu()">Fighter Select</button>
   </div>
 
   <!-- RESULTS SCREEN -->
@@ -366,7 +377,7 @@
     <div id="resultsStats"></div>
     <div style="display:flex;gap:14px;">
       <button class="fight-btn" id="rematchBtn" onclick="startGame()">REMATCH</button>
-      <button class="m-btn" style="padding:13px 26px;font-size:14px;border-radius:999px;" onclick="backToMenu()">CHARACTER SELECT</button>
+      <button class="m-btn" id="resultsCssBtn" style="padding:13px 26px;font-size:14px;border-radius:999px;" onclick="leaveOrBackToMenu()">CHARACTER SELECT</button>
     </div>
   </div>
 </div>
@@ -760,7 +771,7 @@ const CHAR_DATA = {
 };
 
 // ============================================================
-// CONFIG, ONLINE PEERJS NETCODE & STATE
+// CONFIG, 8-PLAYER ONLINE PEERJS NETCODE & STATE
 // ============================================================
 let gameConfig = {
   mode: '1p',
@@ -782,126 +793,316 @@ const state = {
   umingleChat: [], umingleChatCanvas: null, umingleChatTex: null
 };
 
+function makeEmptyHeld() {
+  return { left:false, right:false, up:false, down:false, attack:false, special:false, shield:false };
+}
+function makeEmptyEdges() {
+  return { tapUpJust:false, dedicatedJumpJust:false, attackJust:false, specialJust:false, smashJust:false };
+}
+
 const net = {
-  peer: null, conn: null, role: null, connected: false, roomCode: '',
-  remoteHeld: { left:false, right:false, up:false, down:false, attack:false, special:false, shield:false },
-  remoteEdges: { tapUpJust:false, dedicatedJumpJust:false, attackJust:false, specialJust:false, smashJust:false },
-  pendingClientEdges: { tapUpJust:false, dedicatedJumpJust:false, attackJust:false, specialJust:false, smashJust:false },
+  peer: null,
+  conn: null,            // client -> host connection
+  guests: new Map(),     // host: peerId -> { conn, slotIdx, held, edges }
+  slotToPeer: new Array(8).fill(null), // 0 = 'HOST', 1..7 = peerId or null
+  occupiedSlots: [true, false, false, false, false, false, false, false],
+  role: null,            // 'host' | 'client' | null
+  mySlot: 0,             // 0 for host, 1..7 for connected client
+  connected: false,
+  roomCode: '',
+  pendingClientEdges: makeEmptyEdges(),
   clientProjMeshes: new Map(),
   clientOrbMesh: null
 };
 
-function openOnlineModal() { initAudio(); SFX.uiHover(); document.getElementById('onlineModal').classList.remove('hidden'); }
+function getOccupiedArray() {
+  const arr = [true, false, false, false, false, false, false, false];
+  for (let i = 1; i < 8; i++) arr[i] = !!net.slotToPeer[i];
+  return arr;
+}
+function getOnlinePlayerCount() {
+  return net.occupiedSlots.filter(Boolean).length;
+}
+function getMinOnlineFighterCount() {
+  let maxIdx = 0;
+  for (let i = 0; i < 8; i++) { if (net.occupiedSlots[i]) maxIdx = i; }
+  return maxIdx + 1;
+}
+function getNetConfigPayload() {
+  net.occupiedSlots = getOccupiedArray();
+  return {
+    fighterCount: gameConfig.fighterCount,
+    slotChars: [...gameConfig.slotChars],
+    stage: gameConfig.stage,
+    smashOrb: gameConfig.smashOrb,
+    occupiedSlots: [...net.occupiedSlots]
+  };
+}
+function broadcastToAllGuests(payload, skipIfBusy=false) {
+  for (const [, g] of net.guests) {
+    if (!g.conn || !g.conn.open) continue;
+    if (skipIfBusy && g.conn.dataChannel && g.conn.dataChannel.bufferedAmount > 16384) continue;
+    try { g.conn.send(payload); } catch (e) {}
+  }
+}
+
+function renderOnlineLobbyGrid() {
+  const grid = document.getElementById('onlineLobbyGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    const pill = document.createElement('div');
+    const occ = net.connected ? !!net.occupiedSlots[i] : (i === 0);
+    pill.className = 'online-slot-pill' + (occ ? ' occupied' : '');
+    if (occ) pill.style.background = SLOT_COLORS[i].hex;
+    let roleTxt = 'OPEN / CPU';
+    if (net.connected) {
+      if (i === 0) roleTxt = net.role === 'host' ? 'HOST (YOU)' : 'HOST';
+      else if (occ) roleTxt = (net.role === 'client' && i === net.mySlot) ? 'ONLINE (YOU)' : 'ONLINE';
+    } else if (i === 0) {
+      roleTxt = 'LOCAL P1';
+    }
+    pill.textContent = `P${i + 1}: ${roleTxt}`;
+    grid.appendChild(pill);
+  }
+}
+
+function updateOnlineUI(statusOverride=null) {
+  const btn = document.getElementById('btnOnline');
+  const cnt = getOnlinePlayerCount();
+  btn.classList.toggle('connected', net.connected);
+  if (net.connected) {
+    btn.textContent = net.role === 'host' ? `🌐 HOST ${cnt}/8` : `🌐 P${net.mySlot + 1} (${cnt}/8)`;
+  } else {
+    btn.textContent = '🌐 Online 8P';
+  }
+  if (statusOverride !== null) {
+    document.getElementById('onlineStatus').textContent = statusOverride;
+  } else if (net.connected && net.role === 'host') {
+    document.getElementById('onlineStatus').textContent = `Hosting room ${net.roomCode} — ${cnt}/8 players connected!`;
+  } else if (net.connected && net.role === 'client') {
+    document.getElementById('onlineStatus').textContent = `Connected as P${net.mySlot + 1} (${cnt}/8 players in room)`;
+  }
+  renderOnlineLobbyGrid();
+}
+
+function openOnlineModal() {
+  initAudio(); SFX.uiHover();
+  renderOnlineLobbyGrid();
+  document.getElementById('onlineModal').classList.remove('hidden');
+}
 function closeOnlineModal() { document.getElementById('onlineModal').classList.add('hidden'); }
 function setOnlineStatus(txt, connected=false) {
-  document.getElementById('onlineStatus').textContent = txt;
-  const btn = document.getElementById('btnOnline');
-  btn.classList.toggle('connected', connected);
-  btn.textContent = connected ? `🌐 ${net.role==='host'?'HOST':'P2'} LIVE` : '🌐 Online P2P';
+  net.connected = connected;
+  updateOnlineUI(txt);
+}
+
+function generateRoomCode() {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let out = '';
+  for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function handleGuestDisconnect(peerId) {
+  const g = net.guests.get(peerId);
+  if (!g) return;
+  const freedSlot = g.slotIdx;
+  net.guests.delete(peerId);
+  if (net.slotToPeer[freedSlot] === peerId) net.slotToPeer[freedSlot] = null;
+  net.occupiedSlots = getOccupiedArray();
+
+  // If disconnected mid-match, smoothly hand control over to CPU
+  if (state.screen === 'play' && state.fighters[freedSlot]) {
+    state.fighters[freedSlot].isCPU = true;
+  }
+
+  updateOnlineUI();
+  broadcastToAllGuests({ type: 'cssSync', config: getNetConfigPayload() });
+  if (state.screen === 'css') updateCSSUI();
+}
+
+function handleHostGuestData(peerId, msg) {
+  if (!msg || !msg.type) return;
+  const g = net.guests.get(peerId);
+  if (!g) return;
+
+  if (msg.type === 'guestPick') {
+    if (CHAR_DATA[msg.charKey]) {
+      gameConfig.slotChars[g.slotIdx] = msg.charKey;
+      playAudioFromFolder(msg.charKey, SFX.uiSelect);
+      if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
+      broadcastToAllGuests({ type: 'cssSync', config: getNetConfigPayload() });
+    }
+  } else if (msg.type === 'inp') {
+    g.held = msg.held || makeEmptyHeld();
+    if (msg.edges) {
+      for (const k in msg.edges) { if (msg.edges[k]) g.edges[k] = true; }
+    }
+  }
 }
 
 function hostOnlineMatch() {
   if (typeof Peer === 'undefined') { setOnlineStatus('PeerJS library failed to load (check internet).'); return; }
   disconnectOnline();
-  const code = String(1000 + Math.floor(Math.random() * 9000));
-  net.roomCode = code; net.role = 'host';
+  const code = generateRoomCode();
+  net.roomCode = code; net.role = 'host'; net.mySlot = 0;
+  net.slotToPeer.fill(null); net.slotToPeer[0] = 'HOST';
+  net.occupiedSlots = getOccupiedArray();
+
   document.getElementById('hostCodeBox').classList.remove('hidden');
   document.getElementById('hostCodeText').textContent = code;
-  setOnlineStatus('Opening room ' + code + '...');
+  updateOnlineUI('Opening 8-player room ' + code + '...');
+
   net.peer = new Peer('umingle-brawls-' + code);
-  net.peer.on('open', () => setOnlineStatus(`Room ${code} ready! Waiting for friend...`));
-  net.peer.on('connection', c => {
-    net.conn = c;
-    wireNetConnection(c);
+  net.peer.on('open', () => {
+    net.connected = true;
+    gameConfig.mode = 'online';
+    document.getElementById('btn1P').classList.remove('active');
+    document.getElementById('btn2P').classList.remove('active');
+    if (gameConfig.fighterCount < 2) setFighterCount(2);
+    updateOnlineUI(`Room ${code} ready! Up to 8 players can join.`);
+    if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
   });
-  net.peer.on('error', err => setOnlineStatus('Peer error: ' + err.type));
+
+  net.peer.on('connection', c => {
+    let assignedSlot = -1;
+    function onGuestOpen() {
+      if (assignedSlot !== -1) return;
+      if (state.screen === 'play') {
+        try { c.send({ type: 'reject', reason: 'Match already in progress! Wait for lobby.' }); } catch (e) {}
+        setTimeout(() => { try { c.close(); } catch (e) {} }, 150);
+        return;
+      }
+      for (let s = 1; s < 8; s++) {
+        if (!net.slotToPeer[s]) { assignedSlot = s; break; }
+      }
+      if (assignedSlot === -1) {
+        try { c.send({ type: 'reject', reason: 'Room is full (8/8 players)!' }); } catch (e) {}
+        setTimeout(() => { try { c.close(); } catch (e) {} }, 150);
+        return;
+      }
+      net.slotToPeer[assignedSlot] = c.peer;
+      net.guests.set(c.peer, { conn: c, slotIdx: assignedSlot, held: makeEmptyHeld(), edges: makeEmptyEdges() });
+      net.occupiedSlots = getOccupiedArray();
+
+      if (gameConfig.fighterCount < assignedSlot + 1) {
+        gameConfig.fighterCount = assignedSlot + 1;
+        [1,2,3,4,5,6,7,8].forEach(k => document.getElementById('btnCnt'+k).classList.toggle('active', gameConfig.fighterCount===k));
+      }
+
+      const cfg = getNetConfigPayload();
+      try { c.send({ type: 'welcome', slotIdx: assignedSlot, config: cfg }); } catch (e) {}
+      broadcastToAllGuests({ type: 'cssSync', config: cfg });
+      SFX.uiSelect();
+      updateOnlineUI();
+      if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
+    }
+
+    if (c.open) onGuestOpen();
+    c.on('open', onGuestOpen);
+    c.on('data', msg => handleHostGuestData(c.peer, msg));
+    c.on('close', () => handleGuestDisconnect(c.peer));
+    c.on('error', () => handleGuestDisconnect(c.peer));
+  });
+
+  net.peer.on('error', err => updateOnlineUI('Peer error: ' + err.type));
 }
 
 function joinOnlineMatch() {
   if (typeof Peer === 'undefined') { setOnlineStatus('PeerJS library failed to load.'); return; }
-  const code = document.getElementById('joinCodeInput').value.trim();
-  if (code.length < 4) { setOnlineStatus('Enter the 4-digit room code!'); return; }
+  const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+  if (code.length < 4) { setOnlineStatus('Enter the room code!'); return; }
   disconnectOnline();
-  net.role = 'client'; net.roomCode = code;
-  setOnlineStatus('Connecting to room ' + code + '...');
+  net.role = 'client'; net.roomCode = code; net.mySlot = -1;
+  updateOnlineUI('Connecting to room ' + code + '...');
   net.peer = new Peer();
   net.peer.on('open', () => {
-    // Use reliable channel so jump, double-jump, attack, and start packets never drop
     const c = net.peer.connect('umingle-brawls-' + code, { reliable: true });
     net.conn = c;
-    wireNetConnection(c);
+    c.on('open', () => {
+      updateOnlineUI('Connected! Assigning player slot...');
+    });
+    c.on('data', msg => handleNetMessage(msg));
+    c.on('close', () => {
+      const wasConnected = net.connected;
+      net.connected = false; net.conn = null; net.role = null; net.mySlot = 0;
+      net.occupiedSlots = [true, false, false, false, false, false, false, false];
+      if (gameConfig.mode === 'online') gameConfig.mode = '1p';
+      if (wasConnected) updateOnlineUI('Disconnected from host.');
+      if (state.screen === 'css') updateCSSUI();
+    });
   });
-  net.peer.on('error', err => setOnlineStatus('Could not join: ' + err.type));
-}
-
-function wireNetConnection(c) {
-  c.on('open', () => {
-    net.connected = true;
-    gameConfig.mode = 'online';
-    if (gameConfig.fighterCount < 2) gameConfig.fighterCount = 2;
-    setOnlineStatus(`Connected! (${net.role === 'host' ? 'You are P1 Host' : 'You are P2 Guest'})`, true);
-    if (net.role === 'host') {
-      c.send({ type: 'cssSync', config: { fighterCount: gameConfig.fighterCount, slotChars: gameConfig.slotChars, stage: gameConfig.stage, smashOrb: gameConfig.smashOrb } });
-    } else {
-      gameConfig.pickingSlot = 1;
-    }
-    if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
-  });
-  c.on('data', msg => handleNetMessage(msg));
-  c.on('close', () => {
-    net.connected = false; net.conn = null;
-    setOnlineStatus('Opponent disconnected.');
-    if (gameConfig.mode === 'online') gameConfig.mode = '1p';
-    if (state.screen === 'css') updateCSSUI();
-  });
+  net.peer.on('error', err => updateOnlineUI('Could not join: ' + err.type));
 }
 
 function disconnectOnline() {
-  if (net.conn) { try { net.conn.close(); } catch(e){} net.conn = null; }
-  if (net.peer) { try { net.peer.destroy(); } catch(e){} net.peer = null; }
-  net.connected = false; net.role = null;
+  for (const [, g] of net.guests) { try { g.conn.close(); } catch (e) {} }
+  net.guests.clear();
+  net.slotToPeer.fill(null);
+  net.occupiedSlots = [true, false, false, false, false, false, false, false];
+  if (net.conn) { try { net.conn.close(); } catch (e) {} net.conn = null; }
+  if (net.peer) { try { net.peer.destroy(); } catch (e) {} net.peer = null; }
+  net.connected = false; net.role = null; net.mySlot = 0;
   document.getElementById('hostCodeBox').classList.add('hidden');
-  setOnlineStatus('Not connected (Offline mode)');
-  if (gameConfig.mode === 'online') gameConfig.mode = '1p';
-  if (state.screen === 'css') updateCSSUI();
+  if (gameConfig.mode === 'online') {
+    gameConfig.mode = '1p';
+    document.getElementById('btn1P').classList.add('active');
+    document.getElementById('btn2P').classList.remove('active');
+  }
+  updateOnlineUI('Not connected (Offline mode)');
+  if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
 }
 
 function syncCSSOverNet() {
-  if (!net.connected || !net.conn) return;
+  if (!net.connected) return;
   if (net.role === 'host') {
-    net.conn.send({ type: 'cssSync', config: { fighterCount: gameConfig.fighterCount, slotChars: gameConfig.slotChars, stage: gameConfig.stage, smashOrb: gameConfig.smashOrb } });
-  } else {
-    net.conn.send({ type: 'guestPick', charKey: gameConfig.slotChars[1] });
+    broadcastToAllGuests({ type: 'cssSync', config: getNetConfigPayload() });
+  } else if (net.conn && net.mySlot >= 1) {
+    net.conn.send({ type: 'guestPick', charKey: gameConfig.slotChars[net.mySlot] });
   }
+}
+
+function applyReceivedConfig(cfg) {
+  gameConfig.fighterCount = cfg.fighterCount;
+  gameConfig.slotChars = cfg.slotChars;
+  gameConfig.stage = cfg.stage;
+  gameConfig.smashOrb = cfg.smashOrb;
+  if (Array.isArray(cfg.occupiedSlots)) net.occupiedSlots = cfg.occupiedSlots;
+  [1,2,3,4,5,6,7,8].forEach(k => document.getElementById('btnCnt'+k).classList.toggle('active', gameConfig.fighterCount===k));
+  document.getElementById('btnBF').classList.toggle('active', gameConfig.stage==='battlefield');
+  document.getElementById('btnFD').classList.toggle('active', gameConfig.stage==='umingle');
+  const orbBtn = document.getElementById('btnSmashOrb');
+  orbBtn.textContent = `Orb: ${gameConfig.smashOrb ? 'ON' : 'OFF'}`;
+  orbBtn.classList.toggle('active', gameConfig.smashOrb);
 }
 
 function handleNetMessage(msg) {
   if (!msg || !msg.type) return;
-  if (msg.type === 'cssSync' && net.role === 'client') {
-    gameConfig.fighterCount = msg.config.fighterCount;
-    gameConfig.slotChars = msg.config.slotChars;
-    gameConfig.stage = msg.config.stage;
-    gameConfig.smashOrb = msg.config.smashOrb;
-    [1,2,3,4,5,6,7,8].forEach(k => document.getElementById('btnCnt'+k).classList.toggle('active', gameConfig.fighterCount===k));
-    document.getElementById('btnBF').classList.toggle('active', gameConfig.stage==='battlefield');
-    document.getElementById('btnFD').classList.toggle('active', gameConfig.stage==='umingle');
+  if (msg.type === 'reject') {
+    const reason = msg.reason || 'Could not join room.';
+    disconnectOnline();
+    updateOnlineUI(reason);
+  } else if (msg.type === 'welcome' && net.role === 'client') {
+    net.connected = true;
+    net.mySlot = msg.slotIdx;
+    gameConfig.mode = 'online';
+    gameConfig.pickingSlot = net.mySlot;
+    document.getElementById('btn1P').classList.remove('active');
+    document.getElementById('btn2P').classList.remove('active');
+    applyReceivedConfig(msg.config);
+    SFX.uiSelect();
+    updateOnlineUI();
     if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
-  } else if (msg.type === 'guestPick' && net.role === 'host') {
-    gameConfig.slotChars[1] = msg.charKey;
-    playAudioFromFolder(msg.charKey, SFX.uiSelect);
+  } else if (msg.type === 'cssSync' && net.role === 'client') {
+    applyReceivedConfig(msg.config);
+    updateOnlineUI();
     if (state.screen === 'css') { rebuildCSSPreviewRigs(); updateCSSUI(); }
-    syncCSSOverNet();
   } else if (msg.type === 'start' && net.role === 'client') {
-    gameConfig.fighterCount = msg.config.fighterCount;
-    gameConfig.slotChars = msg.config.slotChars;
-    gameConfig.stage = msg.config.stage;
-    gameConfig.smashOrb = msg.config.smashOrb;
+    applyReceivedConfig(msg.config);
     startGameClient();
   } else if (msg.type === 'backToCSS' && net.role === 'client') {
     backToMenu(true);
-  } else if (msg.type === 'inp' && net.role === 'host') {
-    net.remoteHeld = msg.held;
-    for (const k in msg.edges) { if (msg.edges[k]) net.remoteEdges[k] = true; }
   } else if (msg.type === 'snap' && net.role === 'client') {
     applyHostSnapshot(msg);
   }
@@ -926,6 +1127,9 @@ function setMode(m) {
 function setFighterCount(n) {
   if (net.connected && net.role === 'client') return;
   initAudio(); SFX.uiHover();
+  if (net.connected && net.role === 'host') {
+    n = Math.max(n, getMinOnlineFighterCount());
+  }
   gameConfig.fighterCount = n;
   [1,2,3,4,5,6,7,8].forEach(k => document.getElementById('btnCnt'+k).classList.toggle('active', n===k));
   if (gameConfig.pickingSlot >= n) gameConfig.pickingSlot = 0;
@@ -964,10 +1168,18 @@ function toggleSmashOrb() {
   syncCSSOverNet();
 }
 function setPickingSlot(slot) {
-  if (net.connected && net.role === 'client' && slot !== 1) return;
+  if (net.connected && net.role === 'client' && slot !== net.mySlot) return;
   initAudio(); SFX.uiHover();
   gameConfig.pickingSlot = slot;
   updateCSSUI();
+}
+function leaveOrBackToMenu() {
+  if (net.connected && net.role === 'client') {
+    disconnectOnline();
+    backToMenu(true);
+    return;
+  }
+  backToMenu(false);
 }
 function backToMenu(fromNet=false) {
   clearDynamicWorld();
@@ -975,7 +1187,7 @@ function backToMenu(fromNet=false) {
   document.getElementById('resultsOverlay').classList.add('hidden');
   document.getElementById('topQuickBar').classList.add('hidden');
   document.getElementById('cssOverlay').classList.remove('hidden');
-  if (!fromNet && net.connected && net.role === 'host' && net.conn) net.conn.send({ type: 'backToCSS' });
+  if (!fromNet && net.connected && net.role === 'host') broadcastToAllGuests({ type: 'backToCSS' });
   rebuildCSSPreviewRigs();
   updateCSSUI();
 }
@@ -1713,8 +1925,10 @@ function buildRosterGrid() {
       initAudio();
       playAudioFromFolder(key, SFX.uiSelect);
       if (net.connected && net.role === 'client') {
-        gameConfig.slotChars[1] = key;
-        syncCSSOverNet();
+        if (net.mySlot >= 1) {
+          gameConfig.slotChars[net.mySlot] = key;
+          syncCSSOverNet();
+        }
       } else {
         gameConfig.slotChars[gameConfig.pickingSlot] = key;
         syncCSSOverNet();
@@ -1738,9 +1952,14 @@ function buildRosterGrid() {
 buildRosterGrid();
 
 function getSlotLabel(i) {
-  if (i === 0) return 'P1';
+  if (i === 0) return (gameConfig.mode === 'online' && net.role === 'host') ? 'P1 (YOU)' : 'P1';
   if (i === 1 && gameConfig.mode === '2p') return 'P2';
-  if (i === 1 && gameConfig.mode === 'online') return 'P2 NET';
+  if (gameConfig.mode === 'online') {
+    if (net.occupiedSlots[i]) {
+      return (net.role === 'client' && i === net.mySlot) ? `P${i + 1} (YOU)` : `P${i + 1} NET`;
+    }
+    return `CPU${i}`;
+  }
   return 'CPU' + i;
 }
 
@@ -1774,6 +1993,10 @@ function updateCSSUI() {
     ch.className = 'slot-chip' + (i === gameConfig.pickingSlot ? ' picking' : '');
     ch.style.background = SLOT_COLORS[i].hex;
     ch.textContent = getSlotLabel(i);
+    if (isNetClient && i !== net.mySlot) {
+      ch.style.opacity = '0.45';
+      ch.style.cursor = 'not-allowed';
+    }
     ch.onclick = () => setPickingSlot(i);
     picker.appendChild(ch);
   }
@@ -1792,7 +2015,9 @@ function updateCSSUI() {
     card.id = 'slotCard_' + i;
     card.style.borderColor = i === gameConfig.pickingSlot ? '#fde047' : SLOT_COLORS[i].hex;
     card.onclick = () => setPickingSlot(i);
-    const isHuman = (i === 0) || (i === 1 && (gameConfig.mode === '2p' || gameConfig.mode === 'online'));
+    const isOnlineOccupied = (gameConfig.mode === 'online' && net.occupiedSlots[i]);
+    const isHuman = (i === 0) || (i === 1 && gameConfig.mode === '2p') || isOnlineOccupied;
+    const subTxt = isOnlineOccupied ? (i === 0 ? 'HOST' : 'ONLINE') : (isHuman ? 'HUMAN' : 'CPU');
     card.innerHTML = `
       <div class="slot-top-bar">
         <span class="slot-tag" style="background:${SLOT_COLORS[i].hex};">${getSlotLabel(i)}</span>
@@ -1800,7 +2025,7 @@ function updateCSSUI() {
       </div>
       <div class="slot-bottom-bar">
         <span class="slot-cname" style="color:#fff;">${cd.name}</span>
-        <span class="slot-sub">${isHuman ? (i===1 && gameConfig.mode==='online' ? 'ONLINE' : 'HUMAN') : 'CPU'}</span>
+        <span class="slot-sub">${subTxt}</span>
       </div>
     `;
     row.appendChild(card);
@@ -2767,6 +2992,10 @@ function startGameCommon() {
   document.getElementById('resultsOverlay').classList.add('hidden');
   document.getElementById('topQuickBar').classList.remove('hidden');
 
+  const isGuest = (net.connected && net.role === 'client');
+  document.getElementById('btnBackMenuHUD').textContent = isGuest ? 'Leave Room' : 'Fighter Select';
+  document.getElementById('resultsCssBtn').textContent = isGuest ? 'LEAVE ROOM' : 'CHARACTER SELECT';
+
   state.screen = 'play';
   state.frame = 0; state.hitstop = 0; state.shake = 0; state.impactFrameTimer = 0;
   state.countdown = 135; state.goTimer = 0; state.matchEndTimer = 0; state.winner = null;
@@ -2778,7 +3007,9 @@ function startGameCommon() {
   for (let i = 0; i < cnt; i++) {
     const t = cnt === 1 ? 0 : (i / (cnt - 1)) * 2 - 1;
     const spawnX = t * (state.stage.halfW - 1.5);
-    const isCPU = !(i === 0 || (i === 1 && (gameConfig.mode === '2p' || gameConfig.mode === 'online')));
+    const isCPU = (gameConfig.mode === 'online')
+      ? !net.occupiedSlots[i]
+      : !(i === 0 || (i === 1 && gameConfig.mode === '2p'));
     state.fighters.push(createFighter(i, gameConfig.slotChars[i], spawnX, spawnX <= 0 ? 1 : -1, isCPU));
   }
   camState.x = 0; camState.y = 1.5; camState.z = cnt > 4 ? 15.5 : 11.5;
@@ -2786,8 +3017,8 @@ function startGameCommon() {
 
 function startGame() {
   if (net.connected && net.role === 'client') return;
-  if (net.connected && net.role === 'host' && net.conn) {
-    net.conn.send({ type: 'start', config: { fighterCount: gameConfig.fighterCount, slotChars: gameConfig.slotChars, stage: gameConfig.stage, smashOrb: gameConfig.smashOrb } });
+  if (net.connected && net.role === 'host') {
+    broadcastToAllGuests({ type: 'start', config: getNetConfigPayload() });
   }
   startGameCommon();
 }
@@ -3240,7 +3471,6 @@ function updateFighter(f, inp) {
 function checkCollisions(f, dropThrough, prevY=f.y) {
   const st = state.stage, hw = st.halfW; let onGround = false;
 
-  // 1. Solid main stage floor (top surface at y = 0)
   if (f.x > -hw - 0.16 && f.x < hw + 0.16 && f.vy <= 0 && prevY >= -0.28 && f.y <= 0) {
     f.y = 0;
     if (f.vy < -0.34 && (f.state === 'hitstun' || f.state === 'tumble')) {
@@ -3252,7 +3482,6 @@ function checkCollisions(f, dropThrough, prevY=f.y) {
     }
   }
 
-  // 2. Solid stage interior & side wall protection (prevents tunneling through deck or walls while keeping ledge grabs at +-(hw + 0.38) clean)
   if (f.x > -hw - 0.34 && f.x < hw + 0.34 && f.y < -0.25 && f.y > -3.5) {
     if (f.y > -0.95 && f.x > -hw + 0.25 && f.x < hw - 0.25) {
       f.y = 0;
@@ -3264,13 +3493,11 @@ function checkCollisions(f, dropThrough, prevY=f.y) {
     }
   }
 
-  // 3. Ledge grab
   if (!onGround && f.vy < 0 && f.ledgeCooldown <= 0 && f.state !== 'hitstun' && f.state !== 'tumble') {
     if (Math.abs(f.x - (-hw)) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = -hw - 0.38; f.y = -1.15; f.facing = 1; f.ledgeSide = 1; f.jumpsLeft = 2; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.invuln = 35; return; }
     if (Math.abs(f.x - hw) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = hw + 0.38; f.y = -1.15; f.facing = -1; f.ledgeSide = -1; f.jumpsLeft = 2; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.invuln = 35; return; }
   }
 
-  // 4. Pass-through platforms
   if (!dropThrough && f.vy <= 0) {
     for (const p of st.plats) { if (f.x >= p.x1 - 0.15 && f.x <= p.x2 + 0.15 && prevY >= p.y - 0.22 && f.y <= p.y) { f.y = p.y; f.vy = 0; onGround = true; } }
   }
@@ -3363,12 +3590,11 @@ function updateWorldObjects() {
 }
 
 // ============================================================
-// HOST -> CLIENT SNAPSHOT BROADCAST & CLIENT SYNC
+// HOST -> ALL GUESTS SNAPSHOT BROADCAST & CLIENT SYNC
 // ============================================================
 function broadcastHostSnapshot() {
-  if (!net.connected || net.role !== 'host' || !net.conn) return;
-  if (net.conn.dataChannel && net.conn.dataChannel.bufferedAmount > 8192) return;
-  net.conn.send({
+  if (!net.connected || net.role !== 'host' || net.guests.size === 0) return;
+  broadcastToAllGuests({
     type: 'snap',
     frame: state.frame,
     cd: state.countdown,
@@ -3390,7 +3616,7 @@ function broadcastHostSnapshot() {
       inv: f.invuln, fs: f.hasFinalSmash, rz: Math.round(f.rizzGauge),
       da: f.docAmmo, dr: f.docReload, rv: +f.revengeBuff.toFixed(2), sh: Math.round(f.shieldHP)
     }))
-  });
+  }, true);
 }
 
 function applyHostSnapshot(snap) {
@@ -3422,7 +3648,6 @@ function applyHostSnapshot(snap) {
     }
     if (sf.stk < f.stocks) triggerKOEffect(f);
 
-    // Detect jump, double-jump, landing, and attacks on Client for crisp animations, rings & SFX!
     const justDoubleJumped = (!f.usedDoubleJumpFlip && !!sf.dj) || (sf.dt > 12 && f.djFlipTimer <= 2) || (sf.jl < f.jumpsLeft && !sf.gr && sf.vy > 0.08);
     if (justDoubleJumped) {
       SFX.jump();
@@ -3824,7 +4049,7 @@ function showResults() {
 }
 
 // ============================================================
-// FIXED 60FPS GAME LOOP (OFFLINE + HOST/CLIENT ONLINE P2P)
+// FIXED 60FPS GAME LOOP (OFFLINE + 8P HOST/CLIENT ONLINE P2P)
 // ============================================================
 let lastTime = 0, acc = 0, cssRot = 0;
 const STEP = 1000 / 60;
@@ -3838,7 +4063,7 @@ function tick() {
     for (const k of ['tapUpJust','dedicatedJumpJust','attackJust','specialJust','smashJust']) {
       if (localInp[k]) net.pendingClientEdges[k] = true;
     }
-    if (net.conn) {
+    if (net.conn && net.conn.open) {
       net.conn.send({
         type: 'inp',
         held: { left:localInp.left, right:localInp.right, up:localInp.up, down:localInp.down, attack:localInp.attack, special:localInp.special, shield:localInp.shield },
@@ -3851,7 +4076,6 @@ function tick() {
     if (state.shake > 0) state.shake *= 0.82;
     if (state.finalSmashCutscene) updateFinalSmashCutscene();
 
-    // Smooth 60fps client interpolation, double-jump flip timer, and slash arcs
     state.fighters.forEach(f => {
       if (f.djFlipTimer > 0) f.djFlipTimer--;
       if (f.state !== 'dead' && !state.finalSmashCutscene && state.countdown <= 0) {
@@ -3914,9 +4138,15 @@ function tick() {
     let inp;
     if (f.isCPU) {
       inp = computeCPUInput(f);
-    } else if (f.id === 1 && net.connected && net.role === 'host') {
-      inp = { ...net.remoteHeld, ...net.remoteEdges };
-      for (const k in net.remoteEdges) net.remoteEdges[k] = false;
+    } else if (f.id > 0 && gameConfig.mode === 'online' && net.role === 'host') {
+      const peerId = net.slotToPeer[f.id];
+      const guest = peerId ? net.guests.get(peerId) : null;
+      if (guest) {
+        inp = { ...guest.held, ...guest.edges };
+        for (const k in guest.edges) guest.edges[k] = false;
+      } else {
+        inp = computeCPUInput(f);
+      }
     } else {
       inp = readPlayerInput(f.id);
     }
