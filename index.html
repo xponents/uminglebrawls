@@ -259,9 +259,9 @@
     text-shadow: 0 4px 0 #000, 0 0 24px rgba(239,68,68,0.45);
   }
   .sss-grid {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: clamp(14px, 2.2vw, 28px);
-    width: min(1280px, 95vw); margin: auto;
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: clamp(14px, 2vw, 24px);
+    width: min(980px, 92vw); margin: auto;
     align-items: stretch;
   }
   .sss-card {
@@ -518,8 +518,8 @@
   /* ADMIN / PROTOTYPE DEBUG MENU */
   #adminDebugPanel {
     position: fixed; top: 10px; left: 10px; z-index: 45;
-    width: min(370px, 92vw); max-height: 92vh; overflow-y: auto;
-    background: rgba(8, 12, 26, 0.94); backdrop-filter: blur(8px);
+    width: min(415px, 94vw); max-height: 92vh; overflow-y: auto;
+    background: rgba(8, 12, 26, 0.95); backdrop-filter: blur(8px);
     border: 2.5px solid #facc15; border-radius: 10px; padding: 10px;
     box-shadow: 0 12px 38px rgba(0,0,0,0.88); font-size: 11px; color: #e2e8f0;
   }
@@ -535,6 +535,12 @@
   .dbg-sl-row span.val { width: 32px; text-align: right; color: #fde047; font-weight: 900; }
   .dbg-test-row { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
   .dbg-foot { display: flex; gap: 6px; justify-content: space-between; margin-top: 6px; border-top: 1px solid #334155; padding-top: 6px; }
+  .dbg-girl-viewer { display: flex; gap: 10px; align-items: center; background: #020617; border: 2px solid #ec4899; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  #dbgGirlCanvas { width: 130px; height: 150px; border-radius: 6px; background: #1e1b4b; border: 1.5px solid #475569; flex-shrink: 0; }
+  .dbg-girl-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; max-height: 220px; overflow-y: auto; }
+  .dbg-girl-card { cursor: pointer; background: #0f172a; border: 1.5px solid #334155; border-radius: 5px; padding: 3px; text-align: center; font-size: 9px; font-weight: 800; color: #cbd5e1; }
+  .dbg-girl-card.active { border-color: #fde047; color: #fde047; background: #1e293b; }
+  .dbg-girl-card.kept { border-color: #22c55e; box-shadow: inset 0 0 8px rgba(34,197,94,0.45); }
 </style>
 </head>
 <body>
@@ -713,7 +719,10 @@
       <div class="sss-selected-readout" id="sssSelectedReadout">
         <span>BATTLEFIELD</span>
       </div>
-      <button class="fight-btn" id="sssFightBtn" onclick="startGame()">BRAWL!</button>
+      <div style="display:flex;gap:12px;align-items:center;">
+        <button class="m-btn active" id="btnHazardsSSS" style="padding:10px 16px;font-size:12px;" onclick="toggleStageHazards()">Hazards: ON</button>
+        <button class="fight-btn" id="sssFightBtn" onclick="startGame()">BRAWL!</button>
+      </div>
     </div>
   </div>
 
@@ -1196,6 +1205,7 @@ let gameConfig = {
   pickingSlot: 0,
   stage: 'battlefield',
   stageChoice: 'battlefield',
+  stageHazards: true,
   cpuDiff: 2,
   tapJump: true,
   smashOrb: true
@@ -1254,6 +1264,7 @@ function getNetConfigPayload() {
     slotChars: [...gameConfig.slotChars],
     stage: gameConfig.stage,
     stageChoice: gameConfig.stageChoice,
+    stageHazards: gameConfig.stageHazards,
     smashOrb: gameConfig.smashOrb,
     occupiedSlots: [...net.occupiedSlots]
   };
@@ -1487,6 +1498,7 @@ function applyReceivedConfig(cfg) {
   gameConfig.slotChars = cfg.slotChars;
   gameConfig.stage = cfg.stage;
   if (cfg.stageChoice) gameConfig.stageChoice = cfg.stageChoice;
+  if (typeof cfg.stageHazards === 'boolean') gameConfig.stageHazards = cfg.stageHazards;
   gameConfig.smashOrb = cfg.smashOrb;
   if (Array.isArray(cfg.occupiedSlots)) net.occupiedSlots = cfg.occupiedSlots;
   [1,2,3,4,5,6,7,8].forEach(k => document.getElementById('btnCnt'+k).classList.toggle('active', gameConfig.fighterCount===k));
@@ -1619,6 +1631,15 @@ function returnToSSS(fromNet=false) {
   updateSSSUI();
   if (!fromNet && net.connected && net.role === 'host') {
     broadcastToAllGuests({ type: 'backToSSS', config: getNetConfigPayload() });
+  }
+}
+function toggleStageHazards() {
+  if (net.connected && net.role === 'client') return;
+  initAudio(); SFX.uiHover();
+  gameConfig.stageHazards = !gameConfig.stageHazards;
+  if (state.screen === 'sss') updateSSSUI();
+  if (net.connected && net.role === 'host') {
+    broadcastToAllGuests({ type: 'cssSync', config: getNetConfigPayload() });
   }
 }
 function setDiff(d) {
@@ -3442,10 +3463,335 @@ function createBattlefieldPlatformMesh(w, stoneMat, darkMetalMat, goldGlowMat, c
   return pg;
 }
 
+// ANIME_CON_AND_UMINGLE_HELPERS_V3
+const stageRenderTargets = [];
+function disposeStageResources() { while (stageRenderTargets.length) { try { stageRenderTargets.pop().dispose(); } catch(e) {} } }
+function makePinkGinghamTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const x = c.getContext('2d'); x.fillStyle = '#fff1f5'; x.fillRect(0, 0, 256, 256);
+  x.fillStyle = 'rgba(244, 114, 182, 0.42)';
+  for (let i = 0; i < 256; i += 32) { x.fillRect(i, 0, 16, 256); x.fillRect(0, i, 256, 16); }
+  x.fillStyle = '#f9a8d4'; x.fillRect(0, 0, 256, 20);
+  x.fillStyle = '#ffffff'; for (let s = 12; s < 256; s += 24) { x.beginPath(); x.arc(s, 20, 10, 0, Math.PI); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t;
+}
+function makeTableClothTexture(baseHex, trimHex, lbl='') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const x = c.getContext('2d'); x.fillStyle = baseHex; x.fillRect(0, 0, 512, 256);
+  x.fillStyle = trimHex; x.fillRect(0, 0, 512, 26); x.fillRect(0, 232, 512, 24);
+  if (lbl) { x.fillStyle = '#ffffff'; x.font = 'italic 900 38px sans-serif'; x.textAlign = 'center'; x.fillText(lbl, 256, 142); }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function makeRichAnimePosterWallV3(seed) {
+  ensureAnimeGirlThumbs();
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const x = c.getContext('2d'); x.fillStyle = '#090d16'; x.fillRect(0, 0, 512, 512);
+  const layouts = [
+    [[8,8,160,240],[176,8,160,240],[344,8,160,240],[8,258,244,244],[260,258,244,244]],
+    [[8,8,244,320],[260,8,244,156],[260,172,244,156],[8,336,160,168],[176,336,160,168],[344,336,160,168]],
+    [[8,8,118,160],[134,8,118,160],[260,8,244,244],[8,176,244,328],[260,260,118,244],[386,260,118,244]]
+  ];
+  const rects = layouts[seed % layouts.length];
+  const bgs = [['#10b981','#065f46'],['#22c55e','#0284c7'],['#f97316','#db2777'],['#ef4444','#7c3aed'],['#ec4899','#f59e0b'],['#38bdf8','#4c1d95'],['#8b5cf6','#059669'],['#eab308','#be123c']];
+  const titles = ['SAKURA VOL.4','STARLIGHT','CYBER MAID','SHONEN ART','NEKO CAFE','SWORD ARC','IDOL STAGE','TOKYO NIGHT','DREAM ALLEY','DOUJIN #12','MAGIC ERA','FOXTALE'];
+  rects.forEach(([px,py,pw,ph], i) => {
+    const idx = (seed * 7 + i * 5 + Math.floor(Math.random()*5)) % ANIME_GIRL_DEFS.length;
+    const pal = bgs[Math.floor(Math.random() * bgs.length)];
+    const gr = x.createLinearGradient(px, py, px+pw, py+ph); gr.addColorStop(0, pal[0]); gr.addColorStop(1, pal[1]);
+    x.fillStyle = gr; x.fillRect(px, py, pw, ph);
+    x.save(); x.beginPath(); x.rect(px, py, pw, ph); x.clip();
+    if (ANIME_GIRL_CANVASES[idx]) {
+      x.drawImage(ANIME_GIRL_CANVASES[idx], px, py, pw, ph * 0.92);
+    }
+    x.fillStyle = 'rgba(0,0,0,0.72)'; x.fillRect(px, py+ph-24, pw, 24);
+    x.fillStyle = '#fef08a'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center';
+    x.fillText(titles[(seed*3+i)%titles.length], px + pw*0.5, py + ph - 8);
+    x.restore();
+    x.strokeStyle = '#f8fafc'; x.lineWidth = 3; x.strokeRect(px, py, pw, ph);
+  });
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function makeExpoSignTexture(title, sub, bg1='#312e81', bg2='#be185d') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 512, 0); g.addColorStop(0, bg1); g.addColorStop(1, bg2);
+  x.fillStyle = g; x.fillRect(0, 0, 512, 128);
+  x.strokeStyle = '#fef08a'; x.lineWidth = 6; x.strokeRect(5, 5, 502, 118);
+  x.fillStyle = '#ffffff'; x.font = 'italic 900 42px sans-serif'; x.textAlign = 'center'; x.fillText(title, 256, 64);
+  x.fillStyle = '#fde047'; x.font = 'bold 21px sans-serif'; x.fillText(sub, 256, 102);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function makeTallStandeeTexture(title, sub, bg1, bg2, gIdx=0) {
+  ensureAnimeGirlThumbs();
+  const c = document.createElement('canvas'); c.width = 192; c.height = 440;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 440); g.addColorStop(0, bg1); g.addColorStop(1, bg2);
+  x.fillStyle = g; x.fillRect(0, 0, 192, 440);
+  x.strokeStyle = '#fef08a'; x.lineWidth = 6; x.strokeRect(4, 4, 184, 432);
+  if (ANIME_GIRL_CANVASES[gIdx % ANIME_GIRL_CANVASES.length]) {
+    x.drawImage(ANIME_GIRL_CANVASES[gIdx % ANIME_GIRL_CANVASES.length], 16, 18, 160, 220);
+  }
+  x.fillStyle = 'rgba(0,0,0,0.78)'; x.fillRect(10, 250, 172, 168);
+  x.fillStyle = '#ffffff'; x.font = 'italic 900 26px sans-serif'; x.textAlign = 'center';
+  x.fillText(title, 96, 305);
+  x.fillStyle = '#fde047'; x.font = 'bold 18px sans-serif';
+  x.fillText(sub, 96, 348);
+  x.fillStyle = '#38bdf8'; x.font = 'bold 14px sans-serif';
+  x.fillText('HALL B • LEVEL 1', 96, 392);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function makeConCarpetTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const x = c.getContext('2d'); x.fillStyle = '#1e40af'; x.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 2000; i++) { x.fillStyle = Math.random()>0.5?'rgba(255,255,255,0.06)':'rgba(0,0,0,0.16)'; x.fillRect(Math.random()*512, Math.random()*256, 3, 3); }
+  x.fillStyle = '#cbd5e1'; x.fillRect(0, 0, 512, 34); x.fillRect(0, 222, 512, 34);
+  x.fillStyle = '#facc15'; x.fillRect(0, 34, 512, 6); x.fillRect(0, 216, 512, 6);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t;
+}
+// CON_FLOOR_AND_PROPS_V7
+function makeExpoHallFloorTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#7b88a1'; x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 1600; i++) { x.fillStyle = Math.random()>0.5?'rgba(255,255,255,0.08)':'rgba(15,23,42,0.07)'; x.fillRect(Math.random()*512, Math.random()*512, 4, 4); }
+  x.strokeStyle = 'rgba(30, 41, 59, 0.45)'; x.lineWidth = 4;
+  for (let g = 0; g <= 512; g += 64) { x.beginPath(); x.moveTo(g, 0); x.lineTo(g, 512); x.stroke(); x.beginPath(); x.moveTo(0, g); x.lineTo(512, g); x.stroke(); }
+  x.strokeStyle = 'rgba(241, 245, 249, 0.28)'; x.lineWidth = 2;
+  for (let g = 3; g < 512; g += 64) { x.beginPath(); x.moveTo(g, 0); x.lineTo(g, 512); x.stroke(); }
+  x.fillStyle = 'rgba(250, 204, 21, 0.40)'; x.fillRect(0, 248, 512, 10);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t;
+}
+function createTikTokRingRig() {
+  const rg = new THREE.Group();
+  const legM = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
+  [0, 2.1, 4.2].forEach(a => { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 6), legM); lg.position.set(Math.cos(a)*0.18, 0.48, Math.sin(a)*0.18); lg.rotation.z = -Math.cos(a)*0.22; lg.rotation.x = Math.sin(a)*0.22; rg.add(lg); });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.5, 6), legM); pole.position.y = 0.85; rg.add(pole);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 18), new THREE.MeshBasicMaterial({ color: 0xf0abfc })); ring.position.y = 1.62; rg.add(ring);
+  const ph = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.19, 0.02), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })); ph.position.y = 1.62; rg.add(ph);
+  return rg;
+}
+function createCameramanNPC() {
+  // STANDALONE_CAMERAMAN_V8
+  const cm = new THREE.Group(); cm.scale.setScalar(0.84);
+  const skinM = new THREE.MeshStandardMaterial({ color: 0xd4a688, roughness: 0.68, envMapIntensity: 0.18 });
+  const shirtM = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+  const pantsM = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.82 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.36, 6, 10), shirtM); torso.position.y = 1.15; torso.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), skinM); head.position.y = 1.56; head.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.225, 14, 10, 0, Math.PI*2, 0, Math.PI*0.52), new THREE.MeshStandardMaterial({ color: 0xdc2626 })); cap.rotation.x = -0.2; cap.position.y = 1.59;
+  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.18), new THREE.MeshStandardMaterial({ color: 0xb91c1c })); brim.position.set(0, 1.58, -0.22);
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.56, 5, 8), pantsM); legL.position.set(-0.10, 0.52, 0); legL.castShadow = true;
+  const legR = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.56, 5, 8), pantsM); legR.position.set(0.10, 0.52, 0); legR.castShadow = true;
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.36, 5, 8), shirtM); armL.position.set(-0.25, 1.12, 0.06); armL.rotation.x = -0.5;
+  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.36, 5, 8), shirtM); armR.position.set(0.25, 1.24, 0.14); armR.rotation.x = -1.1;
+  const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.46), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3 })); camBody.position.set(0.28, 1.52, 0.14);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7 })); lens.rotation.x = Math.PI/2; lens.position.set(0.28, 1.52, 0.42);
+  const recDot = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 })); recDot.position.set(0.28, 1.68, 0.22);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.58), new THREE.MeshBasicMaterial({ map: CONTACT_SHADOW_TEX, transparent: true, opacity: 0.85, depthWrite: false }));
+  sh.rotation.x = -Math.PI/2; sh.position.y = 0.03;
+  cm.add(torso, head, cap, brim, legL, legR, armL, armR, camBody, lens, recDot, sh);
+  cm.userData.recDot = recDot;
+  return cm;
+}
+function createGachaponTower() {
+  const gt = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.55), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 })); base.position.y = 0.22; gt.add(base);
+  for (let row = 0; row < 2; row++) {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.52), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.48, roughness: 0.1 })); box.position.y = 0.72 + row * 0.58; gt.add(box);
+    for (let c = 0; c < 6; c++) { const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), new THREE.MeshStandardMaterial({ color: [0xf472b6,0xfacc15,0x38bdf8,0x4ade80,0xef4444,0xa855f7][c] })); cap.position.set((c%3-1)*0.16, 0.56+row*0.58+Math.floor(c/3)*0.16, (c%2===0?0.08:-0.08)); gt.add(cap); }
+  }
+  return gt;
+}
+function createToteBagProp(col) {
+  const bg = new THREE.Group();
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.52, 0.12), new THREE.MeshStandardMaterial({ color: col || 0xf8fafc, roughness: 0.8 }));
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.025, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: 0xf472b6 })); strap.position.y = 0.26;
+  bg.add(bag, strap); return bg;
+}
+const UMINGLE_SPAM_LINES = ['W','WWW','WWWWWW','OH HE GOT COOKED 💀','GET THE ORB!!','SKIP SKIP','CLIP THAT!!','W RIZZ 🔥','L RIZZ 😭','WHO IS THAT??','NO WAY BRO','MODS!!','OH NAHHHH','COOKING','DIFFED','TOUCH GRASS','RATIO','SHEESH','WAIT HOLD ON','YO W'];
+function buildCamBedroomMeshes(sc, proto, accentCol) {
+  // 8_STREAMER_ROOMS_V4
+  const items = [], lights = [];
+  const add = (m) => { sc.add(m); items.push(m); return m; };
+  const palettes = [
+    { w:0x2b0a18, a:0xef4444, f:0x18121e }, { w:0x2a1c15, a:0xf59e0b, f:0x3b261d },
+    { w:0x091630, a:0x38bdf8, f:0x101c33 }, { w:0x1e0e3a, a:0xc084fc, f:0x140c24 },
+    { w:0x1d1b18, a:0x4ade80, f:0x28231d }, { w:0x0f172a, a:0xfde047, f:0x1e293b },
+    { w:0x321c18, a:0xfb923c, f:0x452820 }, { w:0x081c24, a:0x22d3ee, f:0x0f172a }
+  ];
+  const pal = palettes[(proto - 1) % palettes.length];
+  // SHADOWED_BEDROOMS_V5
+  const hm = new THREE.HemisphereLight(0xcbd5e1, 0x090d16, 0.48); sc.add(hm); lights.push(hm);
+  const kl = new THREE.DirectionalLight(0xfff7ed, 1.55); kl.position.set(2.2, 3.6, 3.4); kl.castShadow = true;
+  kl.shadow.mapSize.set(512, 512); kl.shadow.bias = -0.002; sc.add(kl); lights.push(kl);
+  const rl = new THREE.PointLight(pal.a, 2.4, 7.5); rl.position.set(-1.6, 1.85, -0.3); sc.add(rl); lights.push(rl);
+  const bWall = add(new THREE.Mesh(new THREE.PlaneGeometry(8, 5), new THREE.MeshStandardMaterial({ color: pal.w, roughness: 0.92, envMapIntensity: 0.15 })));
+  bWall.position.set(0, 1.5, -1.6); bWall.receiveShadow = true;
+  const desk = add(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 1.0), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55 })));
+  desk.position.set(0, 0.92, -0.8); desk.castShadow = true; desk.receiveShadow = true;
+  const chair = add(new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.05, 0.14), new THREE.MeshStandardMaterial({ color: pal.a, roughness: 0.45 })));
+  chair.position.set(0, 1.35, -0.34); chair.castShadow = true;
+  if (proto === 1 || proto === 4 || proto === 8) {
+    // FaZe Red / Synth Purple / Cyber Loft: gaming bed + glowing dual monitors + PC + LED strips + collectibles
+    const bed = add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 1.1), new THREE.MeshStandardMaterial({ color: pal.a }))); bed.position.set(-1.35, 0.78, -1.05);
+    const pil = add(new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.18, 0.35), new THREE.MeshStandardMaterial({ color: 0xf8fafc }))); pil.position.set(-1.55, 1.05, -1.25);
+    const plush = add(createAnimeGirl3D((proto*3)%30, sc, 0.28)); plush.position.set(-1.10, 1.0, -1.15);
+    [-1.1, 1.1].forEach((mx, mi) => {
+      const mon = add(new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.62, 0.06), new THREE.MeshStandardMaterial({ color: 0x090d16, emissive: pal.a, emissiveIntensity: 0.45 })));
+      mon.position.set(mx, 1.36, -0.85); mon.rotation.y = mx < 0 ? 0.32 : -0.32;
+    });
+    const pc = add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.50), new THREE.MeshStandardMaterial({ color: 0x090d16 }))); pc.position.set(1.55, 1.32, -0.95);
+    [1.15, 1.45].forEach(fy => { const fn = add(new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.025, 6, 12), new THREE.MeshBasicMaterial({ color: pal.a }))); fn.position.set(1.55, fy, -0.68); });
+    for (let hx = -1.4; hx <= 1.4; hx += 0.7) { const hxM = add(new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 6, 6), new THREE.MeshBasicMaterial({ color: pal.a }))); hxM.position.set(hx, 2.05 - Math.abs(hx)*0.1, -1.52); }
+  } else if (proto === 2 || proto === 5 || proto === 7) {
+    // Cozy / Clutter Den / Attic: manga bookshelves, window w/ blinds, fairy lights, posters, snacks/cans
+    const win = add(new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.55), new THREE.MeshBasicMaterial({ color: proto===7?0x1e1b4b:0x0f172a }))); win.position.set(-1.35, 1.72, -1.54);
+    for (let sl = -0.6; sl <= 0.6; sl += 0.22) { add(new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 0.04), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }))).position.set(-1.35, 1.72+sl, -1.50); }
+    const bc = add(new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.65, 0.36), new THREE.MeshStandardMaterial({ color: 0x78350f }))); bc.position.set(1.38, 1.45, -1.38);
+    for (let row = 0; row < 2; row++) for (let b = 0; b < 5; b++) { add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.25, 0.22), new THREE.MeshStandardMaterial({ color: [0xef4444,0xf472b6,0x38bdf8,0xfacc15,0x4ade80][(b+row)%5] }))).position.set(1.02+b*0.17, 1.35+row*0.42, -1.24); }
+    for (let fi = -2.0; fi <= 2.0; fi += 0.42) { add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }))).position.set(fi, 2.26 - Math.cos(fi)*0.12, -1.48); }
+    add(new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.95), new THREE.MeshBasicMaterial({ map: makeRichAnimePosterWallV3(proto) }))).position.set(0.15, 1.85, -1.52);
+    for (let c = 0; c < 3; c++) add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), new THREE.MeshStandardMaterial({ color: [0x22c55e,0xef4444,0x38bdf8][c] }))).position.set(-0.7 + c*0.16, 1.05, -0.65);
+  } else {
+    // Blue Studio / Penthouse: acoustic panels, ON AIR neon sign, gold plaque, city skyline or studio monitors
+    for (let ax = -1.6; ax <= 1.6; ax += 0.56) for (let ay = 0.9; ay <= 2.2; ay += 0.48) { add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.07), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 }))).position.set(ax, ay, -1.52); }
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.24, 0.08), new THREE.MeshBasicMaterial({ color: 0xef4444 }))).position.set(-1.35, 2.05, -1.44);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 18), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.15 }))).position.set(1.35, 1.92, -1.45);
+    [-1.2, 1.2].forEach(sx => { const spk = add(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, 0.34), new THREE.MeshStandardMaterial({ color: 0x0f172a }))); spk.position.set(sx, 1.25, -0.95); });
+    add(new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: pal.a }))).position.set(0, 2.25, -1.46);
+  }
+  return { items, lights, builtProto: proto };
+}
+// UMINGLE_LOADING_ARC_V6
+function makePurpleLoaderTex() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const x = c.getContext('2d'); x.clearRect(0, 0, 128, 128);
+  for (let i = 0; i < 14; i++) {
+    const a0 = -Math.PI * 0.65 + (i / 14) * Math.PI * 0.85;
+    const a1 = a0 + 0.22;
+    x.strokeStyle = `rgba(167, 139, 250, ${0.08 + (i / 14) * 0.92})`;
+    x.lineWidth = 6 + (i / 14) * 8; x.lineCap = 'round';
+    x.beginPath(); x.arc(64, 64, 38, a0, a1); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+const UMINGLE_LOADER_TEX = makePurpleLoaderTex();
+function create3DCamRoom(charKey, accentCol) {
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x0c0920); sc.environment = studioEnv;
+  const initProto = protoConfig.umingle.proto === 0 ? (1 + Math.floor(Math.random() * 8)) : protoConfig.umingle.proto;
+  const rm = buildCamBedroomMeshes(sc, initProto, accentCol);
+  const rig = createFighterRig(charKey, sc, false);
+  rig.root.traverse(c => { if (c.isMesh) c.castShadow = true; });
+  const cam = new THREE.PerspectiveCamera(28, 320 / 200, 0.2, 20);
+  cam.position.set(0, 1.46, protoConfig.umingle.camZoom); cam.lookAt(0, 1.32, 0);
+  const loadArc = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), new THREE.MeshBasicMaterial({ map: UMINGLE_LOADER_TEX, transparent: true }));
+  loadArc.position.set(0, 1.42, 0.4); loadArc.visible = false; sc.add(loadArc);
+  const rt = new THREE.WebGLRenderTarget(320, 200); rt.texture.encoding = THREE.sRGBEncoding;
+  stageRenderTargets.push(rt);
+  return { scene: sc, cam, rt, rig, charKey, roomProto: initProto, loadArc, roomMeshes: rm.items, lights: rm.lights, builtProto: rm.builtProto, mode: 'talking', timer: 180 + Math.floor(Math.random()*120), phase: 0, cd: 0, seed: Math.random()*10, accentCol };
+}
+function swap3DCamStreamer(camObj, newKey) {
+  if (protoConfig.umingle.proto === 0) camObj.roomProto = 1 + Math.floor(Math.random() * 8);
+  if (camObj.charKey !== newKey) {
+    camObj.scene.remove(camObj.rig.root);
+    camObj.rig = createFighterRig(newKey, camObj.scene, false);
+    camObj.rig.root.traverse(c => { if (c.isMesh) c.castShadow = true; });
+    camObj.charKey = newKey;
+  }
+}
+function render3DCamFrame(camObj, lookX, t) {
+  const targetProto = protoConfig.umingle.proto === 0 ? camObj.roomProto : protoConfig.umingle.proto;
+  if (camObj.builtProto !== targetProto) {
+    camObj.roomMeshes.forEach(m => camObj.scene.remove(m));
+    camObj.lights.forEach(l => camObj.scene.remove(l));
+    const rm = buildCamBedroomMeshes(camObj.scene, targetProto, camObj.accentCol);
+    camObj.roomMeshes = rm.items; camObj.lights = rm.lights; camObj.builtProto = rm.builtProto;
+  }
+  const isBlack = (camObj.mode === 'blackout' || camObj.mode === 'crawl');
+  const isLoad = (camObj.mode === 'loading');
+  const showRoom = !isBlack && !isLoad;
+  camObj.scene.background.setHex(isBlack ? 0x000000 : (isLoad ? 0x0c0c10 : (targetProto===2?0x1f1410:0x0c0920)));
+  camObj.roomMeshes.forEach(m => m.visible = showRoom);
+  camObj.lights.forEach((l, i) => { l.visible = showRoom; if (showRoom) l.intensity = (i===0?0.48:(i===1?1.55:2.2)) * protoConfig.umingle.roomLight; });
+  camObj.rig.root.visible = showRoom;
+  if (camObj.loadArc) {
+    camObj.loadArc.visible = isLoad;
+    if (isLoad) { camObj.loadArc.rotation.z -= 0.18; camObj.cam.position.set(0, 1.42, 2.2); camObj.cam.lookAt(0, 1.42, 0); }
+  }
+  if (showRoom) {
+    const r = camObj.rig, st = camObj.mode === 'staring', s = CHAR_DATA[camObj.charKey].scale;
+    r.model.rotation.y = st ? (Math.max(-0.22, Math.min(0.22, lookX * 0.04))) : Math.sin(t * 1.4 + camObj.seed) * 0.16;
+    r.hips.position.y = 0.92 + (st ? 0 : Math.sin(t * 5.2 + camObj.seed) * 0.02);
+    r.head.rotation.x = st ? -0.04 : Math.sin(t * 6.5 + camObj.seed) * 0.05;
+    r.armL.shoulder.rotation.set(-0.6 - (st ? 0 : Math.abs(Math.sin(t*4+camObj.seed))*0.35), 0, -0.30);
+    r.armR.shoulder.rotation.set(-0.7 - (st ? 0 : Math.abs(Math.cos(t*4.5+camObj.seed))*0.35), 0, 0.30);
+    r.armL.elbow.rotation.set(-1.1, 0, 0); r.armR.elbow.rotation.set(-1.1, 0, 0);
+    const baseZ = (protoConfig.umingle.camZoom || 3.6) * s;
+    camObj.cam.position.set(0, 1.42 * s, st ? baseZ * 0.84 : baseZ);
+    camObj.cam.lookAt(0, 1.32 * s, 0);
+  }
+  const prevVP = new THREE.Vector4(); renderer.getViewport(prevVP);
+  try {
+    renderer.setRenderTarget(camObj.rt); renderer.clear(); renderer.render(camObj.scene, camObj.cam);
+  } finally { renderer.setRenderTarget(null); renderer.setViewport(prevVP); }
+}
+function triggerStageTremor(x, y, strength=0.6) {
+  const sa = state.stageAnim;
+  if (!sa || sa.type !== 'animecon') return;
+  const tm = protoConfig.animecon.tremor;
+  sa.shakeTimer = Math.max(sa.shakeTimer, Math.round((16 + strength * 18) * tm));
+  sa.shakeAmt = Math.max(sa.shakeAmt, strength * tm);
+  sa.booths.forEach((b, idx) => {
+    if (b.destroyed) return;
+    const d = Math.hypot(x - b.x, y - b.y);
+    if (d < 4.0) {
+      b.hp -= (strength > 0.8 ? 48 : 22);
+      b.hitFlash = 8;
+      // VENDOR_RUN_STAGE_HAZARD_V6
+      const mkMerchPiece = (kind) => {
+        if (kind === 0 && ANIME_GIRL_CANVASES.length > 0) {
+          const pt = new THREE.CanvasTexture(ANIME_GIRL_CANVASES[Math.floor(Math.random()*ANIME_GIRL_CANVASES.length)]); pt.encoding = THREE.sRGBEncoding;
+          return new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.04), new THREE.MeshBasicMaterial({ map: pt }));
+        }
+        if (kind === 1) return new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: [0x10b981,0xf472b6,0x38bdf8,0xfacc15,0xef4444][Math.floor(Math.random()*5)] }));
+        const bx = new THREE.Group();
+        const boxM = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.36), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 }));
+        const tape = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.10), new THREE.MeshBasicMaterial({ color: 0xfef3c7 })); tape.position.y = 0.15;
+        const lbl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.38), new THREE.MeshBasicMaterial({ color: b.color }));
+        bx.add(boxM, tape, lbl); return bx;
+      };
+      const burstCnt = 1 + Math.floor(Math.random() * 4);
+      for (let bi = 0; bi < burstCnt && sa.merchList.length < 36; bi++) {
+        const mm = mkMerchPiece(Math.floor(Math.random() * 3));
+        mm.position.set(b.x + (Math.random()-0.5)*2.4, b.y + 1.1 + Math.random()*0.9, 0.15);
+        stageGroup.add(mm);
+        sa.merchList.push({ mesh: mm, x: mm.position.x, y: mm.position.y, vx: (Math.random()-0.5)*0.18, vy: 0.10 + Math.random()*0.12, life: 110, hitSet: new Set() });
+      }
+      if (b.hp <= 0) {
+        b.destroyed = true; b.respawn = 780; b.group.visible = false;
+        b.platFalling = true; b.platFallVy = -0.04; b.roofHitSet.clear();
+        if (state.stage && state.stage.plats[b.platIdx]) state.stage.plats[b.platIdx].active = false;
+        if (b.hasVendor && b.vendor) {
+          b.vendorFlee = true; b.vendorDir = Math.random() < 0.5 ? -1 : 1; b.vendorZ = 0.1; b.vendorHitSet.clear();
+          b.vendor.position.set(b.x, 0, -2.5);
+        }
+        SFX.hitHeavy(); spawnMeleeBurst(b.x, b.y + 1.2, true, true, 0xfacc15);
+        const finCnt = 1 + Math.floor(Math.random() * 4);
+        for (let k = 0; k < finCnt; k++) {
+          const db = mkMerchPiece(Math.floor(Math.random() * 3));
+          db.position.set(b.x + (Math.random()-0.5)*2.4, b.y + 1.0 + Math.random()*1.0, (Math.random()-0.5)*0.6); stageGroup.add(db);
+          sa.merchList.push({ mesh: db, x: db.position.x, y: db.position.y, vx: (Math.random()-0.5)*0.24, vy: 0.16 + Math.random()*0.12, life: 95, hitSet: new Set() });
+        }
+      }
+    }
+  });
+}
 function build3DStage(type) {
   while (stageGroup.children.length) stageGroup.remove(stageGroup.children[0]);
   while (bgGroup.children.length) bgGroup.remove(bgGroup.children[0]);
+  // RESET_SHADOW_CAM_UNAMBIGUOUS
   state.stageAnim = null;
+  keyLight.shadow.camera.left = -16; keyLight.shadow.camera.right = 16; keyLight.shadow.camera.updateProjectionMatrix();
 
   const wide = gameConfig.fighterCount > 4;
   const hw = wide ? 9.6 : 7.8;
@@ -3480,17 +3826,39 @@ function build3DStage(type) {
     const starPoints = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.32, vertexColors: true, transparent: true, opacity: 0.88 }));
     bgGroup.add(starPoints);
 
-    const camLeft = new THREE.Mesh(
-      new THREE.PlaneGeometry(11.4, 7.0),
-      new THREE.MeshBasicMaterial({ map: makeUmingleCamTexture('GUEST', 'GUEST', '#a855f7'), transparent: true })
-    );
-    camLeft.position.set(-6.3, 4.7, -8.8);
-    const camRight = new THREE.Mesh(
-      new THREE.PlaneGeometry(11.4, 7.0),
-      new THREE.MeshBasicMaterial({ map: makeUmingleCamTexture('YOU (CAM)', 'Flip Camera', '#3b82f6'), transparent: true })
-    );
-    camRight.position.set(6.3, 4.7, -8.8);
-    bgGroup.add(camLeft, camRight);
+    // UMINGLE_3D_WEBCAM_V2
+    disposeStageResources();
+    const pickL = ROSTER_ORDER[Math.floor(Math.random() * ROSTER_ORDER.length)];
+    const pickR = ROSTER_ORDER[(ROSTER_ORDER.indexOf(pickL) + 3) % ROSTER_ORDER.length];
+    const liveCamL = create3DCamRoom(pickL, 0xa855f7);
+    const liveCamR = create3DCamRoom(pickR, 0x3b82f6);
+    render3DCamFrame(liveCamL, 0, 0);
+    render3DCamFrame(liveCamR, 0, 0);
+    // UMINGLE_CAM_OVERLAY_BAR
+    const mkCamBarTex = () => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 56;
+      const x = c.getContext('2d'); x.clearRect(0, 0, 512, 56);
+      x.fillStyle = '#c4b5fd'; x.font = 'bold 24px sans-serif'; x.textAlign = 'left'; x.fillText('umingle.com', 16, 36);
+      x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(195, 25, 278, 7);
+      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(473, 28, 12, 0, Math.PI*2); x.fill();
+      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+    };
+    const camBarMat = new THREE.MeshBasicMaterial({ map: mkCamBarTex(), transparent: true });
+    const mkCamScreen = (camObj, xPos, bCol) => {
+      const grp = new THREE.Group(); grp.position.set(xPos, 4.8, -8.8);
+      const border = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 7.2), new THREE.MeshBasicMaterial({ color: bCol })); border.position.z = -0.02;
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 6.8), new THREE.MeshBasicMaterial({ map: camObj.rt.texture }));
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 1.15), camBarMat); bar.position.set(0, -2.78, 0.04);
+      camObj.overlayBar = bar;
+      grp.add(border, scr, bar); return grp;
+    };
+    bgGroup.add(mkCamScreen(liveCamL, -6.2, 0xa855f7), mkCamScreen(liveCamR, 6.2, 0x3b82f6));
+    const mkCrawler = (side) => {
+      const warn = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.45, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }));
+      warn.rotation.x = -Math.PI / 2; warn.position.set(side * 4.8, 2.28, 0); warn.visible = false; stageGroup.add(warn);
+      return { rig: null, warn, side, x: side * 4.8 };
+    };
+    const breakoutL = mkCrawler(-1), breakoutR = mkCrawler(1);
 
     const chatCv = document.createElement('canvas'); chatCv.width = 1024; chatCv.height = 240;
     state.umingleChatCanvas = chatCv; state.umingleChatTex = new THREE.CanvasTexture(chatCv); state.umingleChatTex.encoding = THREE.sRGBEncoding;
@@ -3516,13 +3884,7 @@ function build3DStage(type) {
     deck.position.set(0, -0.17, 0); deck.receiveShadow = true; deck.castShadow = true;
     stageGroup.add(deck);
 
-    const neonRimF = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.24, 0.15, 0.18), fdMagentaMat);
-    neonRimF.position.set(0, -0.08, 1.94);
-    const neonRimB = neonRimF.clone(); neonRimB.position.z = -1.94;
-    const neonRimL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 4.02), fdMagentaMat);
-    neonRimL.position.set(-hw - 0.06, -0.08, 0);
-    const neonRimR = neonRimL.clone(); neonRimR.position.x = hw + 0.06;
-    stageGroup.add(neonRimF, neonRimB, neonRimL, neonRimR);
+    // UMINGLE_FLAT_3PLAT_V2
 
     const underChassis = new THREE.Mesh(new THREE.CylinderGeometry(hw * 0.88, hw * 0.46, 2.55, 8), fdBlueHullMat);
     underChassis.scale.set(1.0, 1.0, 0.26); underChassis.position.set(0, -1.62, 0);
@@ -3554,15 +3916,278 @@ function build3DStage(type) {
     const fdCoreLight = new THREE.PointLight(0x93c5fd, 1.5, 14); fdCoreLight.position.set(0, -1.8, 3.0);
     stageGroup.add(fdMagLight, fdCoreLight);
 
-    const plats = [{ x: -4.6, y: 2.35, w: 3.5 }, { x: 4.6, y: 2.35, w: 3.5 }];
+    const plats = [{ x: -4.8, y: 2.25, w: 3.4 }, { x: 4.8, y: 2.25, w: 3.4 }];
     plats.forEach(p => {
       const pm = createFDPlatformMesh(p.w, fdTopMat, fdMagentaMat, fdBlueHullMat, fdOrangeMat, fdCoreWhiteMat);
       pm.position.set(p.x, p.y - 0.07, 0);
       stageGroup.add(pm);
     });
 
-    state.stageAnim = { type: 'umingle', starPoints, coreHalo, downBeam, fdMagLight };
+    state.stageAnim = { type: 'umingle', starPoints, coreHalo, downBeam, fdMagLight, liveCamL, liveCamR, breakoutL, breakoutR, chatTimer: 26, camCooldown: 180 };
     return { halfW: hw, plats: plats.map(p => ({ x1: p.x - p.w/2, x2: p.x + p.w/2, y: p.y })) };
+  }
+
+  // ANIME_CON_STAGE_V6
+  if (type === 'animecon') {
+    ensureAnimeGirlThumbs();
+    const ac = protoConfig.animecon, cp = ac.proto, sp = ac.spotlight, cl = ac.clutter;
+    const flatHW = 16.5;
+    keyLight.shadow.camera.left = -22; keyLight.shadow.camera.right = 22; keyLight.shadow.camera.updateProjectionMatrix();
+    hemiLight.intensity = 0.50 * sp; hemiLight.color.setHex(0xe879f9); hemiLight.groundColor.setHex(0x1e1b4b);
+    keyLight.intensity = 1.48 * sp; keyLight.color.setHex(0xfde68a);
+    fillLight.intensity = 0.68 * sp; fillLight.color.setHex(0xf472b6);
+    rimLight.intensity = 0.76 * sp; rimLight.color.setHex(0x38bdf8);
+    scene.background = new THREE.Color(0x060816);
+    scene.fog = new THREE.FogExp2(0x060816, 0.010);
+
+    // Full hall floor + sub-stage convention hall apron/facade so zooming out NEVER shows a black void!
+    const hallFloorTex = makeExpoHallFloorTexture(); hallFloorTex.repeat.set(28, 12);
+    const fullFloor = new THREE.Mesh(new THREE.PlaneGeometry(160, 64), new THREE.MeshStandardMaterial({ map: hallFloorTex, roughness: 0.85 }));
+    fullFloor.rotation.x = -Math.PI / 2; fullFloor.position.set(0, -0.02, 12.0); fullFloor.receiveShadow = true; stageGroup.add(fullFloor);
+    const carpetTex = makeConCarpetTexture(); carpetTex.repeat.set(10, 1);
+    const carpetRunner = new THREE.Mesh(new THREE.PlaneGeometry(120, 4.4), new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.78 }));
+    carpetRunner.rotation.x = -Math.PI / 2; carpetRunner.position.set(0, 0.0, 0.0); carpetRunner.receiveShadow = true; stageGroup.add(carpetRunner);
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(160, 32), new THREE.MeshStandardMaterial({ color: 0x0a091e, roughness: 0.92 }));
+    backWall.position.set(0, 8.5, -14.8); bgGroup.add(backWall);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(160, 64), new THREE.MeshBasicMaterial({ color: 0x050710, side: THREE.DoubleSide }));
+    ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 14.5, 12.0); bgGroup.add(ceil);
+
+    // Upper Expo Mezzanine Catwalk, Cross-Braced Pillars & Glowing Hall Signage (fills upper half like Smash New Pork City)
+    const mezz = new THREE.Mesh(new THREE.BoxGeometry(68, 0.45, 3.2), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })); mezz.position.set(0, 7.6, -12.0); bgGroup.add(mezz);
+    const mezzRail = new THREE.Mesh(new THREE.BoxGeometry(68, 0.65, 0.12), new THREE.MeshStandardMaterial({ color: 0x475569, wireframe: true })); mezzRail.position.set(0, 8.2, -10.5); bgGroup.add(mezzRail);
+    [-18, -9, 0, 9, 18].forEach((px, pi) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 14.5, 0.65), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5 })); col.position.set(px, 7.2, -11.4); bgGroup.add(col);
+      const sig = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 0.25), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture(['MAIN HALL','COSPLAY','MERCH ZONE','FOOD COURT','AUTOGRAPHS'][pi],'LEVEL 2 BALCONY',['#065f46','#be185d','#1e3a8a','#b45309','#6d28d9'][pi],'#0f172a') }));
+      sig.position.set(px, 9.6 + (pi%2)*0.9, -10.8); bgGroup.add(sig);
+    });
+
+    for (let tx = -20; tx <= 20; tx += 6.5) {
+      const truss = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 22), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75 })); truss.position.set(tx, 11.6, -5.5); bgGroup.add(truss);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 3.4, 14.0, 14, 1, true), new THREE.MeshBasicMaterial({ color: tx<0?0xf472b6:0x38bdf8, transparent: true, opacity: 0.072 * sp, side: THREE.DoubleSide, depthWrite: false }));
+      beam.position.set(tx, 4.6, -4.0); bgGroup.add(beam);
+    }
+
+    // 5 GENUINELY UNIQUE STAGE ARCHITECTURES (not palette swaps!)
+    const lanterns = [], figures = [], bgVendors = [];
+    if (cp === 1) {
+      // P1: Dense Indie Artist Alley — staggered wire gridwalls, draped pastel/crimson canopies, shipping boxes, string bulbs
+      const alleyCols = ['#831843','#1e3a8a','#7c2d12','#4c1d95','#065f46','#9d174d','#1e293b','#991b1b'];
+      const alleyNames = ['HIMEGUTS','BASILLUSTRATIONS','DOUJIN CORNER','PIN LAB','INK & CHARMS','CHIBI PRINT','TOTE STUDIO','STICKER CO'];
+      for (let i = 0; i < 8; i++) {
+        const bx = -17.5 + i * 5.0 + (i%2)*0.7, bz = -7.2 - (i%3)*1.1, bw = 3.2 + (i%2)*1.2, bh = 4.2 + (i%3)*1.1;
+        const grp = new THREE.Group(); grp.position.set(bx, 0, bz); grp.rotation.y = (i-3.5)*-0.05;
+        const wire = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.14), new THREE.MeshStandardMaterial({ color: 0x0f172a, wireframe: true })); wire.position.y = bh*0.5; grp.add(wire);
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(bw*0.92, bh*0.86, 0.10), new THREE.MeshBasicMaterial({ map: makeRichAnimePosterWallV3(i*3) })); wall.position.y = bh*0.52; grp.add(wall);
+        const tbl = new THREE.Mesh(new THREE.BoxGeometry(bw, 1.0, 1.1), new THREE.MeshStandardMaterial({ map: i%2===0?makePinkGinghamTexture():makeTableClothTexture(alleyCols[i],'#fde047',alleyNames[i]) })); tbl.position.set(0, 0.5, 0.85); grp.add(tbl);
+        const hdr = new THREE.Mesh(new THREE.BoxGeometry(bw+0.3, 0.58, 0.3), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture(alleyNames[i],'PRINTS • STICKERS',alleyCols[i],'#0f172a') })); hdr.position.set(0, bh+0.3, 0.1); grp.add(hdr);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.65), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9 })); box.position.set(bw*0.3, 0.28, 1.5); grp.add(box);
+        const bv = createAnimeGirl3D((i*5)%30, grp, 0.76); bv.position.set(0, 0, 0.25); bgVendors.push({ mesh: bv, ph: i * 1.4 });
+        bgGroup.add(grp);
+      }
+    } else if (cp === 2) {
+      // P2: Cygames Mega Expo — towering 2-story curved exhibition pavilions, LED jumbotrons, banks of gachapon & velvet stanchions
+      [-11.5, 0, 11.5].forEach((px, pi) => {
+        const pav = new THREE.Group(); pav.position.set(px, 0, -9.2);
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(7.2, 8.2, 1.8), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })); tower.position.y = 4.1; pav.add(tower);
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.4), new THREE.MeshBasicMaterial({ map: makeRichAnimePosterWallV3(pi*7+2) })); scr.position.set(0, 5.8, 0.92); pav.add(scr);
+        const ban = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.25, 2.0), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture(pi===0?'CYSTORE MEGA':'BOOTH #'+(pi+1),'OFFICIAL MERCHANDISE','#312e81','#ec4899') })); ban.position.y = 8.4; pav.add(ban);
+        for (let g = 0; g < 3; g++) { const gt = createGachaponTower(); gt.position.set(-2.4 + g*1.1, 0, 1.45); pav.add(gt); }
+        bgGroup.add(pav);
+      });
+    } else if (cp === 3) {
+      // P3: Akiba Festival — curved pagoda yatai eaves, glowing vertical kanji neon towers, paper lanterns, katana displays
+      const akNames = ['秋葉原 NEON','TSUKI MUSHA','SAKURA INK','MATSURI ART','MECHA LAB','KITSUNE'];
+      for (let i = 0; i < 6; i++) {
+        const bx = -16.5 + i * 6.5, grp = new THREE.Group(); grp.position.set(bx, 0, -8.4 - (i%2)*1.0);
+        const stall = new THREE.Mesh(new THREE.BoxGeometry(4.8, 5.4, 1.2), new THREE.MeshBasicMaterial({ map: makeRichAnimePosterWallV3(i*4+1) })); stall.position.y = 2.7; grp.add(stall);
+        const eave = new THREE.Mesh(new THREE.ConeGeometry(3.8, 1.25, 4), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.5 })); eave.rotation.y = Math.PI/4; eave.position.set(0, 5.8, 0.5); grp.add(eave);
+        const noren = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.72, 0.2), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture(akNames[i],'FESTIVAL PAVILION','#991b1b','#0f172a') })); noren.position.set(0, 4.9, 1.0); grp.add(noren);
+        const neon = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.6, 0.4), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture('秋葉原','EXPO','#7c3aed','#ec4899') })); neon.position.set(2.9, 3.6, 0.6); grp.add(neon);
+        createAnimeGirl3D((i*4+2)%30, grp, 0.76).position.set(0, 0, 0.9);
+        bgGroup.add(grp);
+      }
+    } else if (cp === 4) {
+      // P4: Gacha & Claw Arcade — rows of illuminated 3D UFO Catcher claw machines filled with plushies + pixel arches
+      for (let i = 0; i < 8; i++) {
+        const ax = -17.5 + i * 5.0, grp = new THREE.Group(); grp.position.set(ax, 0, -7.8 - (i%2)*0.9);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 1.6), new THREE.MeshStandardMaterial({ color: i%2===0?0xec4899:0x0284c7 })); cab.position.y = 0.75; grp.add(cab);
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(2.7, 2.2, 1.5), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.28 })); glass.position.y = 2.6; grp.add(glass);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.75, 1.65), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture('UFO CATCHER','WIN ANIME PLUSH','#be185d','#1e1b4b') })); top.position.y = 4.05; grp.add(top);
+        [-0.6, 0, 0.6].forEach((px, pi) => { const fig = createAnimeGirl3D((i*3+pi)%30, grp, 0.34); fig.position.set(px, 1.55, 0); figures.push({ mesh: fig, baseY: 1.55, ph: ax+pi }); });
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.5, 6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 })); claw.position.set(0, 3.25, 0); grp.add(claw);
+        bgGroup.add(grp);
+      }
+    } else {
+      // P5: Maid & Idol Concert Hall — central glowing star concert arch + pastel Maid Cafe bars + penlight glow stage
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.45, 10, 28, Math.PI), new THREE.MeshBasicMaterial({ color: 0xf472b6 })); arch.position.set(0, 2.5, -8.8); bgGroup.add(arch);
+      const stageScr = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 5.8), new THREE.MeshBasicMaterial({ map: makeRichAnimePosterWallV3(9) })); stageScr.position.set(0, 4.4, -9.4); bgGroup.add(stageScr);
+      const p5Shops = ['MAID PARLOR','CREPE CAFE','STAR IDOL','POLAROID SHOP'];
+      const p5Subs  = ['OMURICE & TEA','SWEET ROLLS','GLOWSTICKS','INSTANT PHOTOS'];
+      const p5Cols  = [['#059669','#0284c7'],['#db2777','#7c3aed'],['#d97706','#991b1b'],['#10b981','#be185d']];
+      [-14, -8, 8, 14].forEach((cx, ci) => {
+        const grp = new THREE.Group(); grp.position.set(cx, 0, -7.8 - (ci%2)*0.9);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.96, 1.0), new THREE.MeshStandardMaterial({ map: ci%2===0?makePinkGinghamTexture():makeTableClothTexture(p5Cols[ci][0],'#fef08a',p5Shops[ci]) })); bar.position.set(0, 0.48, 0.45); grp.add(bar);
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.4 + (ci%2)*0.8, 0.25), new THREE.MeshBasicMaterial({ map: makeRichAnimePosterWallV3(ci*4+2) })); wall.position.set(0, 3.2, -0.72); grp.add(wall);
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.72, 0.35), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture(p5Shops[ci],p5Subs[ci],p5Cols[ci][0],p5Cols[ci][1]) })); sign.position.set(0, 5.6 + (ci%2)*0.6, -0.60); grp.add(sign);
+        const gt = createGachaponTower(); gt.position.set(ci<0?2.5:-2.5, 0, 0.35); grp.add(gt);
+        const bv = createAnimeGirl3D((ci*5+6)%30, grp, 0.84); bv.position.set(0, 0, 1.15); bgVendors.push({ mesh: bv, ph: ci * 1.9 });
+        bgGroup.add(grp);
+      });
+    }
+
+    // Swaying ceiling paper lanterns across the hall
+    [-12.2, -6.0, 0.4, 6.2, 12.6].forEach((lx, li) => {
+      const lan = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 12), new THREE.MeshStandardMaterial({ color: li%2===0?0xef4444:0xf472b6, emissive: li%2===0?0xdc2626:0xdb2777, emissiveIntensity: 0.95 })); body.scale.set(0.9, 1.3, 0.9);
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 4.0, 6), new THREE.MeshBasicMaterial({ color: 0x0f172a })); wire.position.y = 2.3;
+      lan.add(body, wire); lan.position.set(lx, 7.2 + (li%2)*0.5, -3.5); bgGroup.add(lan);
+      lanterns.push({ mesh: lan, ph: lx * 0.7 });
+    });
+
+    // 5 DESTRUCTIBLE BOOTH PLATFORMS (detailed multi-mesh booth roofs that fall & crush players when destroyed!)
+    const rPool = ['#10b981','#22c55e','#db2777','#0284c7','#7c3aed','#dc2626','#d97706','#e11d48'];
+    const rTrims = [0x10b981, 0x22c55e, 0xf472b6, 0x38bdf8, 0xa855f7, 0xef4444, 0xfacc15, 0xfb7185];
+    const rPick = (idx) => { const k = Math.floor(Math.random()*rPool.length); return { c1: rPool[k], trim: rTrims[(k+idx)%rTrims.length] }; };
+    const plats = [
+      { x:-10.4, y:2.15, w:3.1, kind:'canopy', shop:'HIMEGUTS',         sub:'STICKERS & ART', ...rPick(0) },
+      { x: -5.2, y:3.25, w:3.1, kind:'expo',   shop:'BASILLUSTRATIONS', sub:'TOTES & PRINTS', ...rPick(1) },
+      { x:  0.0, y:2.15, w:3.4, kind:'pagoda', shop:'CYGAMES GALLERY',  sub:'1/7 FIGURES',    ...rPick(2) },
+      { x:  5.2, y:3.25, w:3.1, kind:'arcade', shop:'GACHA PLANET',     sub:'UFO CAPSULES',   ...rPick(3) },
+      { x: 10.4, y:2.15, w:3.1, kind:'idol',   shop:'SUGAR COOKIE',     sub:'MAID & PLUSH',   ...rPick(4) }
+    ];
+    const booths = [];
+    // ANIME_CON_CONTRAST_V5
+    const trimMats = [], bgDimLights = [], spotBeams = [];
+    bgGroup.traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'CylinderGeometry') spotBeams.push(o); });
+    const bgRimLight = new THREE.DirectionalLight(0x93c5fd, 0.4); bgRimLight.position.set(0, 8, -4); bgGroup.add(bgRimLight);
+    const mkBoothRoof = (p) => {
+      const rg = new THREE.Group();
+      const deckM = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.35 });
+      const trimM = new THREE.MeshStandardMaterial({ color: p.trim, emissive: p.trim, emissiveIntensity: 0.65 * ac.platGlow, roughness: 0.22 });
+      const darkM = new THREE.MeshStandardMaterial({ color: 0x05070e, roughness: 0.45 });
+      trimMats.push(trimM);
+      const topSlab = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.14, 2.05), deckM); topSlab.position.y = -0.07; topSlab.receiveShadow = true; topSlab.castShadow = true;
+      const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(p.w + 0.16, 0.10, 2.12), trimM); neonStrip.position.y = -0.15; neonStrip.castShadow = true;
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(p.w * 0.90, 0.22, 1.82), darkM); fascia.position.y = -0.26; fascia.castShadow = true;
+      rg.add(topSlab, neonStrip, fascia);
+      [-p.w*0.42, p.w*0.42].forEach(ex => { const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.26, 10), trimM); pod.position.set(ex, -0.24, 1.0); rg.add(pod); });
+      if (p.kind === 'pagoda') { const crest = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16), trimM); crest.position.set(0, -0.26, 1.04); rg.add(crest); }
+      else if (p.kind === 'canopy' || p.kind === 'idol') { for (let sx = -1.2; sx <= 1.2; sx += 0.48) { const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a })); bulb.position.set(sx, -0.32, 1.04); rg.add(bulb); } }
+      rg.position.set(p.x, p.y, 0);
+      stageGroup.add(rg);
+      return rg;
+    };
+    plats.forEach((p, idx) => {
+      const slab = mkBoothRoof(p);
+      const bg = new THREE.Group(); bg.position.set(p.x, 0, -2.55);
+      const bh = p.y - 0.1;
+      const tbl = new THREE.Mesh(new THREE.BoxGeometry(p.w - 0.2, 0.96, 1.05), new THREE.MeshStandardMaterial({ map: idx%2===0?makePinkGinghamTexture():makeTableClothTexture(p.c1, '#facc15', p.shop) })); tbl.position.y = 0.48; bg.add(tbl);
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(p.w - 0.25, Math.max(1.1, bh - 0.9), 0.12), new THREE.MeshBasicMaterial({ map: makeRichAnimePosterWallV3(idx * 4 + cp) })); rack.position.set(0, 0.96 + Math.max(0.55, (bh-0.9)*0.5), -0.46); bg.add(rack);
+      const hdr = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.40, 0.22), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture(p.shop, p.sub, p.c1, '#0f172a') })); hdr.position.set(0, bh - 0.05, -0.36); bg.add(hdr);
+      const figCount = Math.max(2, Math.round(3 * cl));
+      for (let fi = 0; fi < figCount; fi++) {
+        const fx = ((fi / (figCount - 1)) * 2 - 1) * (p.w * 0.34);
+        const fg = createAnimeGirl3D((idx*6 + fi*2) % 30, bg, 0.28);
+        fg.position.set(fx, 0.98, 0.18); figures.push({ mesh: fg, baseY: 0.98, ph: fx + idx });
+      }
+      if (idx % 2 === 1) { const gt = createGachaponTower(); gt.position.set(p.w*0.58, 0, 0.05); bg.add(gt); }
+      else { const bag = createToteBagProp(0xffffff); bag.position.set(-p.w*0.42, 1.35, -0.35); bg.add(bag); }
+      stageGroup.add(bg);
+      const vIdx = Math.floor(Math.random() * 30);
+      const hasVendor = Math.random() < 0.76;
+      const v = createAnimeGirl3D(vIdx, stageGroup, 0.88);
+      const vSh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.58), new THREE.MeshBasicMaterial({ map: CONTACT_SHADOW_TEX, transparent: true, opacity: 0.85, depthWrite: false }));
+      vSh.rotation.x = -Math.PI / 2; vSh.position.y = 0.03; v.add(vSh);
+      v.traverse(m => { if (m.isMesh && m !== vSh) m.castShadow = true; });
+      const vx = p.x + (Math.random() - 0.5) * 0.7;
+      v.position.set(vx, 0, -3.15); v.visible = hasVendor;
+      booths.push({ group: bg, slab, platIdx: idx, basePlatY: p.y, curPlatY: p.y, platFalling: false, platFallVy: 0, roofHitSet: new Set(), x: p.x, y: 0, hp: 100, destroyed: false, respawn: 0, color: p.trim, hasVendor, vendor: v, vendorBaseX: vx, vendorPh: idx * 1.7, vendorFlee: false, vendorDir: 1, vendorHitSet: new Set(), hitFlash: 0 });
+    });
+
+    // Bustling diverse Anime Girl cosplayer crowd walking left-to-right
+    const walkers = [];
+    for (let i = 0; i < 14; i++) {
+      const npc = createAnimeGirl3D((i * 2 + 3) % 30, bgGroup, 0.70 + (i%3)*0.05);
+      const wx = -17.5 + i * 2.6, wz = -4.6 - (i % 3) * 0.9;
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.55), new THREE.MeshBasicMaterial({ map: CONTACT_SHADOW_TEX, transparent: true, opacity: 0.84, depthWrite: false }));
+      sh.name = 'walkerShadow'; sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03; npc.add(sh);
+      npc.traverse(m => { if (m.isMesh && m !== sh) m.castShadow = true; });
+      npc.position.set(wx, 0, wz);
+      walkers.push({ mesh: npc, x: wx, dir: i%2===0?1:-1, spd: 0.022 + (i%4)*0.006, ph: i*1.2 });
+    }
+
+    state.stageAnim = { type: 'animecon', booths, walkers, lanterns, figures, merchList: [], shakeTimer: 0, shakeAmt: 0 };
+    // TikTok Dancers w/ glowing Ring Light tripod
+    const tiktokers = [];
+    [[-7.8, -5.2, 2], [7.8, -5.4, 17]].forEach(([tx, tz, gIdx]) => {
+      const ring = createTikTokRingRig(); ring.position.set(tx + 0.9, 0, tz + 0.95); ring.rotation.y = -0.45; bgGroup.add(ring);
+      const d1 = createAnimeGirl3D(gIdx, bgGroup, 0.80), d2 = createAnimeGirl3D((gIdx+5)%30, bgGroup, 0.78);
+      [d1, d2].forEach((d, di) => {
+        const ds = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.55), new THREE.MeshBasicMaterial({ map: CONTACT_SHADOW_TEX, transparent: true, opacity: 0.85, depthWrite: false }));
+        ds.rotation.x = -Math.PI/2; ds.position.y = 0.03; d.add(ds);
+        d.position.set(tx - 0.35 + di * 0.85, 0, tz); d.rotation.y = 0.25;
+        tiktokers.push({ mesh: d, ring, baseY: 0, ph: di * 0.6 + tx });
+      });
+    });
+    // IRL Streamer Fighter + Cameraman Duo filming in the hall
+    const irlKey = ROSTER_ORDER[Math.floor(Math.random() * ROSTER_ORDER.length)];
+    const irlRig = createFighterRig(irlKey, bgGroup, false); irlRig.root.scale.setScalar(0.76);
+    const irlSh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.55), new THREE.MeshBasicMaterial({ map: CONTACT_SHADOW_TEX, transparent: true, opacity: 0.85, depthWrite: false }));
+    irlSh.rotation.x = -Math.PI/2; irlSh.position.y = 0.03; irlRig.root.add(irlSh);
+    if (irlRig.handheldPhone) irlRig.handheldPhone.visible = true;
+    const camMan = createCameramanNPC(); camMan.position.set(-4.2, 0, -4.1); bgGroup.add(camMan);
+    irlRig.root.position.set(-3.0, 0, -3.9);
+    const irlDuo = { streamer: irlRig, camMan, x: -3.0, dir: 1, stopTimer: 0 };
+    // BALCONY_WALKERS_AND_ORGANIC_CLUTTER_V9
+    walkers.forEach(w => { w.baseY = 0; });
+    for (let bi = 0; bi < 9; bi++) {
+      const bNpc = createAnimeGirl3D((bi * 3 + 4) % 30, bgGroup, 0.72);
+      const bSh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshBasicMaterial({ map: CONTACT_SHADOW_TEX, transparent: true, opacity: 0.78, depthWrite: false }));
+      bSh.rotation.x = -Math.PI / 2; bSh.position.y = 0.03; bNpc.add(bSh);
+      const bx = -20 + Math.random() * 40, bz = -11.4 + (bi % 2) * 0.45;
+      bNpc.position.set(bx, 7.82, bz);
+      walkers.push({ mesh: bNpc, x: bx, baseY: 7.82, dir: Math.random()<0.5?1:-1, spd: 0.020 + Math.random()*0.015, ph: bi * 1.4 });
+    }
+    const carousels = [];
+    const stdTitles = [['COSPLAY','MEETUP 2PM'],['SIGNING','LINE HERE'],['GACHA','NEW DROPS'],['CAFE','OPEN NOW'],['STAGE','CONTEST 4PM'],['ARTIST','PRINTS $10']];
+    const stdCols = [['#be185d','#1e1b4b'],['#059669','#0f172a'],['#0284c7','#4c1d95'],['#d97706','#7f1d1d'],['#7c3aed','#db2777']];
+    // MORE_SIGNS_AND_CAROUSELS_V10
+    const signCount = 5 + Math.floor(Math.random() * 3);
+    for (let si = 0; si < signCount; si++) {
+      const sx = -16.5 + Math.random() * 33.0, sz = -3.6 - Math.random() * 2.8;
+      const st = stdTitles[(si + Math.floor(Math.random()*3)) % stdTitles.length], sc = stdCols[Math.floor(Math.random()*stdCols.length)];
+      const std = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.92, 0.06), new THREE.MeshBasicMaterial({ map: makeTallStandeeTexture(st[0], st[1], sc[0], sc[1], (si*4 + Math.floor(Math.random()*7))%30) }));
+      std.position.set(sx, 0.96, sz); std.rotation.y = (Math.random()-0.5)*0.65; bgGroup.add(std);
+    }
+    const wideSigns = [['ANIME EXPO HALL B','ARTIST ALLEY & MERCH'],['COSPLAY CONTEST','MAIN STAGE 4:00 PM'],['LIMITED FIGURES','ONLY AT CYGAMES'],['VIP AUTOGRAPHS','CHECK BOOTH #02']];
+    wideSigns.forEach(([wt, ws], wi) => {
+      const sc = stdCols[Math.floor(Math.random()*stdCols.length)];
+      const hb = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: makeExpoSignTexture(wt, ws, sc[0], sc[1]), side: THREE.DoubleSide }));
+      hb.position.set(-13 + wi * 8.5 + (Math.random()-0.5)*2.5, 6.2 + Math.random()*2.0, -5.0 - Math.random()*2.5);
+      hb.rotation.y = (Math.random()-0.5)*0.24; bgGroup.add(hb);
+    });
+    const clCount = 8 + Math.floor(Math.random() * 6);
+    for (let ci = 0; ci < clCount; ci++) {
+      const rx = -17.0 + Math.random() * 34.0, rz = -3.0 - Math.random() * 3.2;
+      const kind = Math.floor(Math.random() * 3);
+      if (kind === 0) {
+        const car = new THREE.Group(); car.position.set(rx, 0.72, rz);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.16, 1.35, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })); car.add(pole);
+        for (let ch = 0; ch < 8; ch++) { const a = (ch/8)*Math.PI*2; const charm = new THREE.Mesh(new THREE.BoxGeometry(0.14,0.18,0.03), new THREE.MeshBasicMaterial({ color: [0x10b981,0xf472b6,0x38bdf8,0xfacc15][ch%4] })); charm.position.set(Math.cos(a)*0.24, 0.35 + (ch%2)*0.25, Math.sin(a)*0.24); car.add(charm); }
+        stageGroup.add(car); carousels.push(car);
+      } else if (kind === 1) {
+        const stk = 1 + Math.floor(Math.random() * 3);
+        for (let s = 0; s < stk; s++) {
+          const cr = new THREE.Mesh(new THREE.BoxGeometry(0.62 - s*0.08, 0.44, 0.50), new THREE.MeshStandardMaterial({ color: [0xb45309,0x92400e,0xd97706][s%3], roughness: 0.9 }));
+          cr.position.set(rx + (Math.random()-0.5)*0.12, 0.22 + s*0.44, rz); cr.rotation.y = (Math.random()-0.5)*0.5; bgGroup.add(cr);
+        }
+      } else {
+        const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.4 + Math.random()*1.2, 0.06, 0.62), new THREE.MeshStandardMaterial({ color: Math.random()<0.5?0x111827:0xfacc15 }));
+        ramp.position.set(rx, 0.01, rz); ramp.rotation.y = (Math.random()-0.5)*0.4; stageGroup.add(ramp);
+      }
+    }
+    Object.assign(state.stageAnim, { tiktokers, irlDuo, carousels, bgVendors });
+    return { halfW: flatHW, plats: plats.map(p => ({ x1: p.x - p.w/2, x2: p.x + p.w/2, y: p.y, active: true })) };
   }
 
   // BATTLEFIELD STAGE
@@ -3846,6 +4471,7 @@ function updateStageAnimations() {
   const sa = state.stageAnim;
   if (!sa) return;
   const t = performance.now() * 0.001;
+  // INTERACTIVE_STAGE_ANIMS_V6
   if (sa.type === 'umingle') {
     sa.starPoints.rotation.y = Math.sin(t * 0.05) * 0.06;
     sa.starPoints.rotation.z = t * 0.004;
@@ -3853,6 +4479,202 @@ function updateStageAnimations() {
     sa.coreHalo.scale.setScalar(1 + Math.sin(t * 3.2) * 0.06);
     sa.downBeam.material.opacity = 0.52 + Math.sin(t * 4.5) * 0.16;
     sa.fdMagLight.intensity = 1.35 + Math.sin(t * 2.8) * 0.25;
+    if (sa.liveCamL && sa.liveCamR && state.screen === 'play') {
+      sa.chatTimer--;
+      if (sa.chatTimer <= 0) {
+        sa.chatTimer = Math.max(8, Math.round((22 + Math.random()*20) / protoConfig.umingle.chatSpd));
+        const msg = UMINGLE_SPAM_LINES[Math.floor(Math.random()*UMINGLE_SPAM_LINES.length)];
+        pushUmingleChat('Chat' + Math.floor(Math.random()*999), msg, ['#38bdf8','#facc15','#f472b6','#4ade80','#c084fc'][Math.floor(Math.random()*5)]);
+      }
+      const avgX = state.fighters.length ? state.fighters.reduce((s,f)=>s+f.x,0)/state.fighters.length : 0;
+      [[sa.liveCamL, sa.breakoutL], [sa.liveCamR, sa.breakoutR]].forEach(([cam, bo]) => {
+        cam.timer--;
+        if (cam.overlayBar) cam.overlayBar.visible = (cam.mode !== 'blackout' && cam.mode !== 'crawl');
+        // UMINGLE_SKIP_LOAD_VARIANCE_V9
+        if (cam.mode === 'loading') {
+          if (cam.timer <= 0) {
+            cam.mode = Math.random() < 0.30 ? 'staring' : 'talking';
+            const skipJitter = (Math.random() * 2 - 1) * 1.0;
+            cam.timer = Math.max(30, Math.round(((protoConfig.umingle.swapSec || 8.0) + skipJitter) * 60));
+            swap3DCamStreamer(cam, ROSTER_ORDER[Math.floor(Math.random()*ROSTER_ORDER.length)]);
+          }
+        } else if (cam.mode === 'blackout') {
+          if (cam.timer <= 0) {
+            cam.mode = 'crawl'; cam.phase = 0;
+            if (bo.rig) stageGroup.remove(bo.rig.root);
+            bo.rig = createFighterRig(cam.charKey, stageGroup, false);
+            bo.rig.root.scale.setScalar(protoConfig.umingle.ringScale || 3.70);
+            bo.rig.root.position.set(bo.x, protoConfig.umingle.ringY, -8.3);
+          }
+        } else if (cam.mode === 'crawl') {
+          cam.phase++;
+          const r = bo.rig;
+          if (r) {
+            const rs = protoConfig.umingle.ringScale || 3.70, ry = protoConfig.umingle.ringY;
+            r.root.scale.setScalar(rs); r.model.rotation.y = 0;
+            r.legL.hip.rotation.x = 0.25; r.legL.knee.rotation.x = 0.20;
+            r.legR.hip.rotation.x = 0.35; r.legR.knee.rotation.x = 0.25;
+            if (cam.phase < 42) {
+              const p = cam.phase / 42;
+              r.root.position.set(bo.x, ry, lerp(-8.3, -5.1, p));
+              r.hips.rotation.x = lerp(1.18, 1.12, p);
+              r.torso.rotation.set(0.18, 0, 0); r.head.rotation.set(-0.98, 0, 0);
+              r.armL.shoulder.rotation.set(-1.55, 0, -0.55); r.armL.elbow.rotation.set(-0.20, 0, 0);
+              r.armR.shoulder.rotation.set(-1.55, 0, 0.55); r.armR.elbow.rotation.set(-0.20, 0, 0);
+              bo.warn.visible = gameConfig.stageHazards && (cam.phase % 8 < 4);
+            } else if (cam.phase < 108) {
+              r.root.position.set(bo.x, ry, -5.1); r.hips.rotation.x = 1.02;
+              bo.warn.visible = false;
+              const ap = cam.phase - 42;
+              if (ap < 34) {
+                const sw = Math.sin(ap * 0.55);
+                r.torso.rotation.set(0.10, sw * 0.52, 0); r.head.rotation.set(-0.90, 0, 0);
+                r.armL.shoulder.rotation.set(-1.75 + sw * 0.45, 0, -0.25); r.armL.elbow.rotation.set(-0.10, 0, 0);
+                r.armR.shoulder.rotation.set(-1.75 - sw * 0.45, 0, 0.25); r.armR.elbow.rotation.set(-0.10, 0, 0);
+              } else {
+                r.torso.rotation.set(ap < 46 ? -0.28 : 0.42, 0, 0); r.head.rotation.set(-0.92, 0, 0);
+                r.armL.shoulder.rotation.set(-1.55, 0, -0.82); r.armR.shoulder.rotation.set(-1.55, 0, 0.82);
+                if (ap === 47) spawnShockRing(bo.x, 2.30, cam.accentCol, 0.34, 15);
+              }
+              if (cam.cd > 0) cam.cd--;
+              if (gameConfig.stageHazards && cam.cd <= 0 && !(net.connected && net.role === 'client')) {
+                for (const f of state.fighters) {
+                  if (f.state !== 'dead' && f.y >= 1.40 && Math.abs(f.x - bo.x) < 2.45) {
+                    cam.cd = 36;
+                    applyHit(null, f, { dmg: 13, bkb: 0.28, kbg: 0.0040, angleDeg: 46, forceDir: bo.x <= 0 ? 1 : -1, heavy: true });
+                  }
+                }
+              }
+            } else if (cam.phase < 142) {
+              const p = (cam.phase - 108) / 34;
+              r.root.position.set(bo.x, ry, lerp(-5.1, -8.3, p));
+              r.hips.rotation.x = lerp(1.02, 1.25, p);
+            } else {
+              stageGroup.remove(r.root); bo.rig = null; bo.warn.visible = false;
+              const loadJitter = (Math.random() * 2 - 1) * 0.25;
+              cam.mode = 'loading'; cam.timer = Math.max(8, Math.round(((protoConfig.umingle.loadSec || 1.5) + loadJitter) * 60));
+            }
+          }
+        } else if (cam.timer <= 0) {
+          if (Math.random() < 0.24 && sa.camCooldown <= 0) { cam.mode = 'blackout'; cam.timer = 26; sa.camCooldown = 440; }
+          else {
+            const loadJitter = (Math.random() * 2 - 1) * 0.25;
+            cam.mode = 'loading'; cam.timer = Math.max(8, Math.round(((protoConfig.umingle.loadSec || 1.5) + loadJitter) * 60));
+          }
+        }
+        if (cam.mode === 'loading' || state.frame % 2 === 0) render3DCamFrame(cam, avgX, t);
+      });
+      if (sa.camCooldown > 0) sa.camCooldown--;
+    }
+    return;
+  }
+  if (sa.type === 'animecon') {
+    if (sa.shakeTimer > 0) { sa.shakeTimer--; sa.shakeAmt *= 0.92; } else sa.shakeAmt = 0;
+    sa.lanterns.forEach(l => { l.mesh.rotation.z = Math.sin(t * 1.8 + l.ph) * (0.06 + sa.shakeAmt * 0.25); });
+    sa.figures.forEach(fg => { fg.mesh.position.y = fg.baseY + (sa.shakeTimer>0?Math.abs(Math.sin(t*28+fg.ph))*0.16*sa.shakeAmt:0); fg.mesh.rotation.z = sa.shakeTimer>0?Math.sin(t*24+fg.ph)*0.22:0; });
+    // ANIMECON_LIVELY_ANIMS_V7
+    // VENDOR_SELLING_AND_BALCONY_WALKERS_V9
+    sa.walkers.forEach(w => {
+      w.x += w.dir * w.spd * protoConfig.animecon.crowd; if (w.x > 21.5) w.dir = -1; if (w.x < -21.5) w.dir = 1;
+      w.mesh.position.x = w.x; w.mesh.position.y = w.baseY || 0;
+      w.mesh.rotation.y = w.dir > 0 ? Math.PI/2 : -Math.PI/2;
+      w.mesh.userData.hips.position.y = 0.84 + Math.abs(Math.sin(t * 7 + w.ph)) * 0.04;
+      w.mesh.userData.armL.rotation.x = -0.3 - Math.sin(t * 7 + w.ph) * 0.45; w.mesh.userData.armR.rotation.x = -0.3 + Math.sin(t * 7 + w.ph) * 0.45;
+    });
+    sa.booths.forEach(b => {
+      if (b.hasVendor && !b.vendorFlee && !b.destroyed && b.vendor) {
+        const vp = t * 4.2 + (b.vendorPh || 0);
+        b.vendor.rotation.y = Math.sin(vp * 0.45) * 0.35;
+        b.vendor.userData.hips.position.y = 0.86 + Math.abs(Math.sin(vp)) * 0.03;
+        b.vendor.userData.armR.rotation.set(-1.35 + Math.sin(vp * 1.4) * 0.38, 0, 0.35);
+        b.vendor.userData.armL.rotation.set(-0.75 + Math.cos(vp) * 0.22, 0, -0.32);
+        b.vendor.userData.head.rotation.y = Math.sin(vp * 0.7) * 0.25;
+      }
+    });
+    if (sa.tiktokers) sa.tiktokers.forEach(tk => {
+      const bt = Math.sin(t * 9 + tk.ph), bt2 = Math.cos(t * 4.5 + tk.ph);
+      tk.mesh.userData.hips.position.y = 0.84 + Math.abs(bt) * 0.08;
+      tk.mesh.userData.hips.rotation.z = bt2 * 0.14;
+      tk.mesh.userData.armL.rotation.set(-1.3 + bt * 0.55, 0, -0.35 - Math.abs(bt2)*0.3);
+      tk.mesh.userData.armR.rotation.set(-1.3 - bt * 0.55, 0, 0.35 + Math.abs(bt2)*0.3);
+    });
+    if (sa.irlDuo) {
+      const d = sa.irlDuo, spd = 0.032 * protoConfig.animecon.crowd;
+      if (d.stopTimer > 0) { d.stopTimer--; }
+      else {
+        d.x += d.dir * spd;
+        if (d.x > 13.5) d.dir = -1; else if (d.x < -13.5) d.dir = 1;
+        if (Math.random() < 0.008) d.stopTimer = 75;
+      }
+      d.streamer.root.position.x = d.x; d.streamer.model.rotation.y = d.dir > 0 ? 1.1 : -1.1;
+      d.streamer.armL.shoulder.rotation.set(-1.35, 0, -0.2); d.streamer.armR.shoulder.rotation.set(-0.6 + Math.sin(t*6)*0.3, 0, 0.25);
+      d.streamer.hips.position.y = 0.92 + (d.stopTimer > 0 ? Math.sin(t*5)*0.03 : Math.abs(Math.sin(t*8))*0.05);
+      d.camMan.position.x = d.x - d.dir * 1.15; d.camMan.rotation.y = d.dir > 0 ? Math.PI/2 : -Math.PI/2;
+      if (d.camMan.userData.recDot) d.camMan.userData.recDot.visible = (Math.floor(t * 3) % 2 === 0);
+    }
+    // ANIMATE_BG_VENDORS_V10
+    if (sa.carousels) sa.carousels.forEach(c => { c.rotation.y += 0.025; });
+    if (sa.bgVendors) sa.bgVendors.forEach(bv => {
+      const vp = t * 3.8 + bv.ph;
+      bv.mesh.rotation.y = Math.sin(vp * 0.4) * 0.32;
+      bv.mesh.userData.hips.position.y = 0.86 + Math.abs(Math.sin(vp)) * 0.03;
+      bv.mesh.userData.armR.rotation.set(-1.3 + Math.sin(vp * 1.4) * 0.35, 0, 0.35);
+      bv.mesh.userData.armL.rotation.set(-0.7 + Math.cos(vp) * 0.22, 0, -0.32);
+      bv.mesh.userData.head.rotation.y = Math.sin(vp * 0.65) * 0.24;
+    });
+    sa.booths.forEach(b => {
+      if (b.hitFlash > 0) { b.hitFlash--; b.group.position.x = b.x + (Math.random()-0.5)*0.18; } else b.group.position.x = b.x;
+      if (b.platFalling && b.slab) {
+        b.platFallVy -= 0.018; b.curPlatY += b.platFallVy;
+        b.slab.position.y = b.curPlatY; b.slab.rotation.z += 0.03;
+        if (gameConfig.stageHazards && !(net.connected && net.role === 'client')) {
+          for (const f of state.fighters) {
+            if (f.state !== 'dead' && !b.roofHitSet.has(f.id) && Math.abs(f.x - b.x) < 1.8 && Math.abs((f.y+0.8) - b.curPlatY) < 1.2) {
+              b.roofHitSet.add(f.id);
+              applyHit(null, f, { dmg: 14, bkb: 0.24, kbg: 0.0036, angleDeg: 45, forceDir: f.x >= b.x ? 1 : -1, heavy: true });
+            }
+          }
+        }
+        if (b.curPlatY <= 0.15) {
+          b.platFalling = false; b.slab.visible = false;
+          SFX.hitHeavy(); spawnShockRing(b.x, 0.08, b.color, 0.25, 12);
+        }
+      }
+      if (b.vendorFlee && b.vendor) {
+        b.vendor.position.z = lerp(b.vendor.position.z, 0.15, 0.18);
+        b.vendor.position.x += b.vendorDir * 0.18; b.vendor.rotation.y = b.vendorDir > 0 ? Math.PI/2 : -Math.PI/2;
+        b.vendor.userData.hips.position.y = 0.86 + Math.abs(Math.sin(t * 22)) * 0.08;
+        b.vendor.userData.armL.rotation.x = -2.7; b.vendor.userData.armR.rotation.x = -2.7;
+        if (gameConfig.stageHazards && b.vendor.visible && !(net.connected && net.role === 'client')) {
+          for (const f of state.fighters) {
+            if (f.state !== 'dead' && !b.vendorHitSet.has(f.id) && Math.abs(f.x - b.vendor.position.x) < 0.72 && Math.abs(f.y) < 1.5) {
+              b.vendorHitSet.add(f.id);
+              applyHit(null, f, { dmg: 6, bkb: 0.17, kbg: 0.0024, angleDeg: 48, forceDir: b.vendorDir });
+            }
+          }
+        }
+        if (Math.abs(b.vendor.position.x) > 28) b.vendor.visible = false;
+      }
+      if (b.destroyed) {
+        b.respawn--;
+        if (b.respawn <= 0) {
+          b.destroyed = false; b.hp = 100; b.group.visible = true; b.vendorFlee = false;
+          b.platFalling = false; b.curPlatY = b.basePlatY;
+          if (b.slab) { b.slab.visible = true; b.slab.position.set(b.x, b.basePlatY, 0); b.slab.rotation.z = 0; }
+          if (state.stage && state.stage.plats[b.platIdx]) state.stage.plats[b.platIdx].active = true;
+          b.hasVendor = Math.random() < 0.76;
+          b.vendor.visible = b.hasVendor; b.vendor.position.set(b.vendorBaseX, 0, -1.42); b.vendor.rotation.y = 0;
+          b.vendor.userData.hips.position.y = 0.86;
+          b.vendor.userData.armL.rotation.x = -0.25; b.vendor.userData.armR.rotation.x = -0.65;
+        }
+      }
+    });
+    for (let i = sa.merchList.length - 1; i >= 0; i--) {
+      const m = sa.merchList[i]; m.life--; m.vy -= 0.014; m.x += m.vx; m.y += m.vy;
+      m.mesh.position.set(m.x, m.y, 0.15); m.mesh.rotation.z += 0.16; m.mesh.rotation.x += 0.12;
+      if (m.y < 0.15) { m.y = 0.15; m.vy = Math.abs(m.vy) * 0.35; m.vx *= 0.8; }
+      if (m.life <= 0) { stageGroup.remove(m.mesh); sa.merchList.splice(i, 1); }
+    }
     return;
   }
   sa.wfTex.offset.y += 0.012;
@@ -4043,8 +4865,179 @@ const protoConfig = {
   johan:    { proto: 2, particles: 0.7, glow: 0.8, motion: 0.7 },
   ametikin: { proto: 3, particles: 1.2, glow: 1.2, motion: 1.1, flash: 1.1 },
   hideki:   { proto: 3, particles: 1.6, glow: 1.4, motion: 1.2, flash: 0.8 },
-  josh:     { proto: 1, duration: 8, bottleSize: 1.9, ringCount: 7, particles: 1.1, lighting: 0.55, glow: 0.8, motion: 0.4, jab1Pitch: -19, jab2Pitch: 14, jabSweep: 170, jab3Start: 145, jab3End: -28, dairArc: 0.6 }
+  josh:     { proto: 1, duration: 8, bottleSize: 1.9, ringCount: 7, particles: 1.1, lighting: 0.55, glow: 0.8, motion: 0.4, jab1Pitch: -19, jab2Pitch: 14, jabSweep: 170, jab3Start: 145, jab3End: -28, dairArc: 0.6 },
+  umingle:  { proto: 0, roomLight: 1.1, camZoom: 3.6, ringScale: 3.7, ringY: 0.45, chatSpd: 1.0, swapSec: 8.0, loadSec: 1.5 },
+  animecon: { proto: 5, spotlight: 1.0, clutter: 0.9, crowd: 0.9, tremor: 0.8, bgShade: 0.65, platGlow: 1.25, fgLight: 1.25 }
 };
+// ANIME_GIRLS_30_V3
+const ANIME_GIRL_DEFS = [
+  { name:'Sakura',   hair:'long',      hCol:0x2b1f22, eCol:'#7c3aed', skin:0xd9a27e, ht:0.96, w:0.94, sL:0.38, outfit:'vest',     oCol:0x1e293b, acc:'none',    prop:'none' },
+  { name:'Rei',      hair:'bob',       hCol:0x60a5fa, eCol:'#ef4444', skin:0xd49c78, ht:1.00, w:0.90, sL:0.42, outfit:'seifuku',  oCol:0x1e3a8a, acc:'none',    prop:'none' },
+  { name:'Miku-Z',   hair:'twintails', hCol:0x14b8a6, eCol:'#06b6d4', skin:0xdb9f78, ht:1.02, w:0.88, sL:0.32, outfit:'idol_tie', oCol:0x18181b, acc:'miku',    prop:'mic' },
+  { name:'Kurohime', hair:'long',      hCol:0x18181b, eCol:'#a855f7', skin:0xb87b56, ht:1.08, w:0.96, sL:0.60, outfit:'gothic',   oCol:0x312e81, acc:'ribbon',  prop:'katana' },
+  { name:'Akane',    hair:'ponytail',  hCol:0xb91c1c, eCol:'#f59e0b', skin:0xc48863, ht:1.04, w:1.00, sL:0.68, outfit:'shrine',   oCol:0xdc2626, acc:'kitsune', prop:'fan' },
+  { name:'Yumeko',   hair:'hime',      hCol:0x111827, eCol:'#dc2626', skin:0xd69a74, ht:1.05, w:0.96, sL:0.40, outfit:'seifuku',  oCol:0x991b1b, acc:'none',    prop:'none' },
+  { name:'Chocola',  hair:'twintails', hCol:0x78350f, eCol:'#22c55e', skin:0xbf7d55, ht:0.92, w:0.94, sL:0.34, outfit:'maid',     oCol:0xf472b6, acc:'neko',    prop:'plush' },
+  { name:'Marin',    hair:'long',      hCol:0xeab308, eCol:'#ec4899', skin:0xd1946e, ht:1.06, w:0.98, sL:0.32, outfit:'vest',     oCol:0x334155, acc:'none',    prop:'none' },
+  { name:'Lumine',   hair:'bob',       hCol:0xf59e0b, eCol:'#eab308', skin:0xd89f7c, ht:0.96, w:0.92, sL:0.40, outfit:'magical',  oCol:0x38bdf8, acc:'halo',    prop:'wand' },
+  { name:'ZeroTwo',  hair:'long',      hCol:0xf43f5e, eCol:'#14b8a6', skin:0xd49c78, ht:1.10, w:1.02, sL:0.36, outfit:'cyber',    oCol:0xbe123c, acc:'horns',   prop:'none' },
+  { name:'Asuna',    hair:'braids',    hCol:0xd97706, eCol:'#92400e', skin:0xcf916c, ht:1.04, w:0.96, sL:0.48, outfit:'magical',  oCol:0xdc2626, acc:'none',    prop:'katana' },
+  { name:'Rem',      hair:'bob',       hCol:0x3b82f6, eCol:'#2563eb', skin:0xd89d79, ht:0.96, w:0.94, sL:0.44, outfit:'maid',     oCol:0x1e293b, acc:'maid_fr', prop:'none' },
+  { name:'Ram',      hair:'bob',       hCol:0xec4899, eCol:'#db2777', skin:0xd89d79, ht:0.96, w:0.94, sL:0.44, outfit:'maid',     oCol:0x1e293b, acc:'maid_fr', prop:'wand' },
+  { name:'Frieren',  hair:'twintails', hCol:0x94a3b8, eCol:'#10b981', skin:0xd49b76, ht:0.92, w:0.86, sL:0.54, outfit:'magical',  oCol:0x475569, acc:'none',    prop:'wand' },
+  { name:'NekoMimi', hair:'spiky',     hCol:0xa855f7, eCol:'#c084fc', skin:0x985b3a, ht:0.95, w:0.96, sL:0.34, outfit:'hoodie',   oCol:0x6d28d9, acc:'neko',    prop:'mic' },
+  { name:'Kaguya',   hair:'hime',      hCol:0x0f172a, eCol:'#dc2626', skin:0xd69a74, ht:1.03, w:0.92, sL:0.46, outfit:'seifuku',  oCol:0x18181b, acc:'ribbon',  prop:'fan' },
+  { name:'Chika',    hair:'bob',       hCol:0xf472b6, eCol:'#38bdf8', skin:0xcf916c, ht:0.96, w:1.02, sL:0.40, outfit:'seifuku',  oCol:0x1e293b, acc:'ribbon',  prop:'plush' },
+  { name:'AiHoshi',  hair:'ponytail',  hCol:0x9333ea, eCol:'#d946ef', skin:0xd49c78, ht:1.01, w:0.92, sL:0.34, outfit:'idol_tie', oCol:0xec4899, acc:'ribbon',  prop:'mic' },
+  { name:'HuTao',    hair:'twintails', hCol:0x451a03, eCol:'#ef4444', skin:0xc78964, ht:0.94, w:0.90, sL:0.64, outfit:'kimono',   oCol:0x7f1d1d, acc:'ribbon',  prop:'wand' },
+  { name:'Raiden',   hair:'braids',    hCol:0x6d28d9, eCol:'#a855f7', skin:0xcd8f6a, ht:1.10, w:1.04, sL:0.68, outfit:'kimono',   oCol:0x4c1d95, acc:'flower',  prop:'katana' },
+  { name:'Ganyu',    hair:'long',      hCol:0x38bdf8, eCol:'#8b5cf6', skin:0xbe7f5a, ht:1.00, w:0.96, sL:0.42, outfit:'magical',  oCol:0x1e1b4b, acc:'horns',   prop:'none' },
+  { name:'Bocchi',   hair:'long',      hCol:0xec4899, eCol:'#0ea5e9', skin:0xd69b75, ht:0.95, w:0.98, sL:0.36, outfit:'hoodie',   oCol:0xdb2777, acc:'none',    prop:'mic' },
+  { name:'Makima',   hair:'braids',    hCol:0xc2410c, eCol:'#eab308', skin:0xd29773, ht:1.09, w:1.00, sL:0.48, outfit:'vest',     oCol:0x0f172a, acc:'none',    prop:'none' },
+  { name:'Power',    hair:'long',      hCol:0xf87171, eCol:'#ef4444', skin:0xb3724d, ht:1.02, w:0.96, sL:0.36, outfit:'hoodie',   oCol:0x1e3a8a, acc:'horns',   prop:'none' },
+  { name:'Yor',      hair:'hime',      hCol:0x18181b, eCol:'#dc2626', skin:0xd0926d, ht:1.09, w:1.02, sL:0.48, outfit:'gothic',   oCol:0x111827, acc:'flower',  prop:'katana' },
+  { name:'Anya',     hair:'bob',       hCol:0xf472b6, eCol:'#22c55e', skin:0xd89f7c, ht:0.86, w:0.96, sL:0.34, outfit:'seifuku',  oCol:0x111827, acc:'horns',   prop:'plush' },
+  { name:'Marin-B',  hair:'drills',    hCol:0xeab308, eCol:'#3b82f6', skin:0x864a28, ht:1.04, w:1.02, sL:0.36, outfit:'idol_tie', oCol:0xf43f5e, acc:'glasses', prop:'mic' },
+  { name:'Kitsune',  hair:'long',      hCol:0xa855f7, eCol:'#ec4899', skin:0xd49c78, ht:1.02, w:0.98, sL:0.68, outfit:'kimono',   oCol:0x7e22ce, acc:'flower',  prop:'fan' },
+  { name:'Cyber-X',  hair:'spiky',     hCol:0x0ea5e9, eCol:'#22d3ee', skin:0x6e3b1f, ht:1.04, w:0.96, sL:0.34, outfit:'cyber',    oCol:0x0f172a, acc:'glasses', prop:'katana' },
+  { name:'Seraph',   hair:'long',      hCol:0x2e2136, eCol:'#7c3aed', skin:0xc2835b, ht:1.06, w:0.98, sL:0.38, outfit:'hoodie',   oCol:0x8b5cf6, acc:'flower',  prop:'none' }
+];
+const ANIME_GIRL_THUMBS = [];
+const ANIME_GIRL_CANVASES = [];
+const keptAnimeGirls = new Set([0, 1, 2, 4, 5, 6, 7, 9, 13, 15, 17, 19, 21, 23, 24, 28]);
+let dbgGirlIdx = 0, dbgGirlScene = null, dbgGirlCam = null, dbgGirlRig = null, animeThumbsReady = false;
+function makeAnimeEyeTex(irisCol) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#0f172a'; x.fillRect(0, 0, 128, 28);
+  const g = x.createLinearGradient(0, 28, 0, 112); g.addColorStop(0, '#0f172a'); g.addColorStop(0.5, irisCol); g.addColorStop(1, '#fef9c3');
+  x.fillStyle = g; x.beginPath(); x.ellipse(64, 70, 36, 42, 0, 0, Math.PI*2); x.fill();
+  x.fillStyle = '#050509'; x.beginPath(); x.arc(64, 68, 16, 0, Math.PI*2); x.fill();
+  x.fillStyle = '#ffffff'; x.beginPath(); x.arc(48, 48, 12, 0, Math.PI*2); x.fill(); x.beginPath(); x.arc(78, 86, 6, 0, Math.PI*2); x.fill();
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function createAnimeGirl3D(idx, parentScene=null, scale=1.0) {
+  const d = ANIME_GIRL_DEFS[idx % ANIME_GIRL_DEFS.length];
+  const g = new THREE.Group(); g.scale.set(scale * (d.w || 1), scale * (d.ht || 1), scale * (d.w || 1));
+  const skinM = new THREE.MeshStandardMaterial({ color: d.skin, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.18 });
+  const hairM = new THREE.MeshStandardMaterial({ color: d.hCol, roughness: 0.50, envMapIntensity: 0.35 });
+  const outM  = new THREE.MeshStandardMaterial({ color: d.oCol, roughness: 0.56, envMapIntensity: 0.35 });
+  const whiteM = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.68, envMapIntensity: 0.25 });
+  const darkM = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.68 });
+  const hips = new THREE.Group(); hips.position.y = 0.86; g.add(hips);
+  const skirt = new THREE.Mesh(new THREE.ConeGeometry(d.outfit==='kimono'?0.25:0.33, d.sL || 0.40, 18), (d.outfit==='hoodie'||d.outfit==='vest'||d.outfit==='idol_tie') ? darkM : outM);
+  skirt.position.y = d.sL > 0.55 ? -0.14 : -0.02; hips.add(skirt);
+  if (d.outfit === 'hoodie') {
+    const bod = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.48, 14), outM); bod.position.y = 0.27; hips.add(bod);
+    const hood = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.065, 8, 16), outM); hood.rotation.x = Math.PI/2 + 0.25; hood.position.set(0, 0.50, -0.05); hips.add(hood);
+    const pkt = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.06), outM); pkt.position.set(0, 0.16, 0.19); hips.add(pkt);
+  } else if (d.outfit === 'vest') {
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.135, 0.46, 14), whiteM); sh.position.y = 0.28; hips.add(sh);
+    const vst = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.145, 0.36, 14), outM); vst.position.y = 0.26; hips.add(vst);
+  } else if (d.outfit === 'idol_tie') {
+    const bod = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.135, 0.45, 14), whiteM); bod.position.y = 0.28; hips.add(bod);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.28, 0.04), new THREE.MeshStandardMaterial({ color: 0x06b6d4 })); tie.position.set(0, 0.32, 0.15); hips.add(tie);
+  } else {
+    const topMat = (d.outfit === 'shrine' || d.outfit === 'seifuku') ? whiteM : outM;
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.135, 0.44, 14), topMat); torso.position.y = 0.28; hips.add(torso);
+    if (d.outfit === 'kimono') { const obi = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.12, 14), new THREE.MeshStandardMaterial({ color: 0x92400e })); obi.position.y = 0.12; hips.add(obi); }
+    else { const col = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 8, 14), d.outfit==='seifuku'?outM:whiteM); col.rotation.x = Math.PI/2; col.position.y = 0.48; hips.add(col); }
+  }
+  const head = new THREE.Group(); head.position.set(0, 0.72, 0); hips.add(head);
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), skinM); cranium.scale.set(1.0, 0.96, 0.95); head.add(cranium);
+  const eyeM = new THREE.MeshBasicMaterial({ map: makeAnimeEyeTex(d.eCol) });
+  [-0.086, 0.086].forEach(ex => { const ey = new THREE.Mesh(new THREE.PlaneGeometry(0.092, 0.108), eyeM); ey.position.set(ex, 0.01, 0.228); head.add(ey); });
+  const blushM = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.34 });
+  [-0.12, 0.12].forEach(bx => { const bl = new THREE.Mesh(new THREE.CircleGeometry(0.034, 10), blushM); bl.position.set(bx, -0.05, 0.215); head.add(bl); });
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.258, 18, 14, 0, Math.PI*2, 0, Math.PI*0.58), hairM); cap.rotation.x = -0.25; cap.position.y = 0.02; head.add(cap);
+  for (let b = -2; b <= 2; b++) { const bang = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.145, 6), hairM); bang.rotation.x = Math.PI - 0.16; bang.position.set(b*0.050, 0.15, 0.215 - Math.abs(b)*0.012); head.add(bang); }
+  if (d.hair === 'twintails') { [-1,1].forEach(s => { const c = new THREE.CatmullRomCurve3([new THREE.Vector3(s*0.22,0.14,-0.02), new THREE.Vector3(s*0.44,-0.16,-0.08), new THREE.Vector3(s*0.38,-0.74,-0.12)]); head.add(new THREE.Mesh(new THREE.TubeGeometry(c,12,0.068,8,false), hairM)); }); }
+  else if (d.hair === 'long' || d.hair === 'hime') { const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.78, 0.12), hairM); sheet.position.set(0, -0.26, -0.18); head.add(sheet); [-0.21,0.21].forEach(sx => { const lk = new THREE.Mesh(new THREE.CapsuleGeometry(0.042,0.26,5,8), hairM); lk.position.set(sx,-0.10,0.10); head.add(lk); }); }
+  else if (d.hair === 'ponytail') { const pt = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.68, 10), hairM); pt.position.set(0, -0.05, -0.28); pt.rotation.x = -0.35; head.add(pt); }
+  else if (d.hair === 'drills') { [-1,1].forEach(s => { const dr = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.56, 10), hairM); dr.position.set(s*0.26, -0.18, 0.02); dr.rotation.z = s*0.18; head.add(dr); }); }
+  else if (d.hair === 'braids') { [-1,1].forEach(s => { const br = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.44, 6, 8), hairM); br.position.set(s*0.20, -0.22, 0.12); head.add(br); }); }
+  else if (d.hair === 'spiky') { for (let k=-2;k<=2;k++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06,0.22,5), hairM); sp.position.set(k*0.09,0.24,-0.04); sp.rotation.z=-k*0.38; head.add(sp); } }
+  if (d.acc === 'neko' || d.acc === 'kitsune') { [-1,1].forEach(s => { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, d.acc==='kitsune'?0.22:0.16, 4), d.acc==='kitsune'?hairM:darkM); ear.position.set(s*0.16, 0.24, 0.02); ear.rotation.z = -s*0.35; head.add(ear); }); }
+  else if (d.acc === 'horns') { [-1,1].forEach(s => { const hr = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.18, 8), new THREE.MeshStandardMaterial({color:0xef4444})); hr.position.set(s*0.13, 0.25, 0.05); hr.rotation.z = -s*0.25; head.add(hr); }); }
+  else if (d.acc === 'halo') { const hl = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.02, 8, 20), new THREE.MeshBasicMaterial({color:0xfef08a})); hl.rotation.x = Math.PI/2; hl.position.y = 0.34; head.add(hl); }
+  else if (d.acc === 'flower') { const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.075, 0), new THREE.MeshStandardMaterial({color:0xf472b6})); fl.position.set(0.19, 0.16, 0.14); head.add(fl); }
+  else if (d.acc === 'miku') { [-1,1].forEach(s => { const sq = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 6, 4), new THREE.MeshBasicMaterial({color:0xf43f5e})); sq.position.set(s*0.22, 0.18, 0.02); head.add(sq); }); }
+  else if (d.acc === 'ribbon' || d.acc === 'maid_fr') { const rb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.06), d.acc==='maid_fr'?whiteM:new THREE.MeshStandardMaterial({color:0xf43f5e})); rb.position.set(0, 0.24, 0.02); head.add(rb); }
+  else if (d.acc === 'glasses') { [-0.085,0.085].forEach(gx => { const gl = new THREE.Mesh(new THREE.TorusGeometry(0.05,0.008,6,14), new THREE.MeshBasicMaterial({color:0xef4444})); gl.position.set(gx,0.01,0.24); head.add(gl); }); }
+  const slvMat = d.outfit === 'hoodie' ? outM : (d.outfit === 'vest' ? whiteM : (d.outfit === 'idol_tie' ? darkM : skinM));
+  const mkA = (s) => { const arm = new THREE.Group(); arm.position.set(s*0.20, 0.44, 0); const u = new THREE.Mesh(new THREE.CapsuleGeometry(d.outfit==='hoodie'?0.062:0.044, 0.34, 5, 8), slvMat); u.position.y = -0.18; const hnd = new THREE.Mesh(new THREE.SphereGeometry(0.042,8,8), skinM); hnd.position.y = -0.37; arm.add(u, hnd); return arm; };
+  const armL = mkA(-1), armR = mkA(1); hips.add(armL, armR);
+  armL.rotation.set(-0.25, 0, -0.38); armR.rotation.set(-0.65, 0, 0.42);
+  if (d.prop === 'wand') { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.016,0.75,6), whiteM); st.position.y = -0.45; const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.10,0), new THREE.MeshBasicMaterial({color:0xf472b6})); star.position.y = -0.82; armR.add(st, star); }
+  else if (d.prop === 'katana') { const kt = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.92, 0.05), new THREE.MeshStandardMaterial({color:0xe2e8f0, metalness:0.85})); kt.position.y = -0.52; armR.add(kt); }
+  else if (d.prop === 'mic') { const mc = new THREE.Mesh(new THREE.SphereGeometry(0.06,8,8), new THREE.MeshStandardMaterial({color:0x38bdf8})); mc.position.y = -0.36; armR.add(mc); }
+  else if (d.prop === 'fan') { const fn = new THREE.Mesh(new THREE.CircleGeometry(0.20, 12, 0, Math.PI), new THREE.MeshBasicMaterial({color:0xef4444, side:THREE.DoubleSide})); fn.position.y = -0.38; armR.add(fn); }
+  else if (d.prop === 'plush') { const pl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshStandardMaterial({color:0xf9a8d4})); pl.position.y = -0.34; armR.add(pl); }
+  [-0.08, 0.08].forEach(lx => { const lg = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.30, 5, 8), skinM); lg.position.set(lx, -0.26, 0); const sock = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.30, 5, 8), d.outfit==='idol_tie'||d.outfit==='maid'||d.outfit==='seifuku'?darkM:whiteM); sock.position.set(lx, -0.56, 0); const sh = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.08,0.16), darkM); sh.position.set(lx,-0.76,0.03); hips.add(lg, sock, sh); });
+  g.userData = { hips, armL, armR, head };
+  if (parentScene) parentScene.add(g);
+  return g;
+}
+function ensureAnimeGirlThumbs() {
+  if (animeThumbsReady) return;
+  animeThumbsReady = true;
+  const prevSize = new THREE.Vector2(); renderer.getSize(prevSize);
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.68));
+  const kl = new THREE.DirectionalLight(0xfff7ed, 1.15); kl.position.set(3, 5, 6); sc.add(kl);
+  const fl = new THREE.DirectionalLight(0x93c5fd, 0.25); fl.position.set(-4, 2, 5); sc.add(fl);
+  const cam = new THREE.PerspectiveCamera(28, 128 / 160, 0.2, 20);
+  cam.position.set(0.15, 1.22, 3.10); cam.lookAt(0, 1.12, 0);
+  const grads = [['#f97316','#db2777'],['#10b981','#0284c7'],['#c084fc','#4c1d95'],['#ef4444','#f59e0b'],['#ec4899','#6366f1'],['#38bdf8','#7c3aed']];
+  const bgPl = new THREE.Mesh(new THREE.PlaneGeometry(5, 6), new THREE.MeshBasicMaterial()); bgPl.position.set(0, 1.1, -2.5); sc.add(bgPl);
+  try {
+    renderer.setSize(128, 160, false);
+    for (let i = 0; i < ANIME_GIRL_DEFS.length; i++) {
+      const gc = document.createElement('canvas'); gc.width = 64; gc.height = 128; const gx = gc.getContext('2d');
+      const gp = grads[i % grads.length], gr = gx.createLinearGradient(0, 0, 64, 128);
+      gr.addColorStop(0, gp[0]); gr.addColorStop(1, gp[1]); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 128);
+      const gTex = new THREE.CanvasTexture(gc); gTex.encoding = THREE.sRGBEncoding;
+      bgPl.material.map = gTex; bgPl.material.needsUpdate = true;
+      const m = createAnimeGirl3D(i, sc, 1.0);
+      m.rotation.y = (i % 2 === 0 ? 0.22 : -0.22);
+      renderer.render(sc, cam);
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 160;
+      cv.getContext('2d').drawImage(renderer.domElement, 0, 0, 128, 160);
+      ANIME_GIRL_CANVASES.push(cv);
+      ANIME_GIRL_THUMBS.push(cv.toDataURL('image/png'));
+      sc.remove(m); gTex.dispose();
+    }
+  } finally { renderer.setSize(prevSize.x, prevSize.y, false); }
+}
+function selectDbgGirl(i) {
+  dbgGirlIdx = i;
+  if (dbgGirlScene && dbgGirlRig) { dbgGirlScene.remove(dbgGirlRig); dbgGirlRig = createAnimeGirl3D(dbgGirlIdx, dbgGirlScene, 1.05); }
+  renderAdminDebugUI();
+}
+function toggleKeepGirl(i, ev) {
+  if (ev) ev.stopPropagation();
+  if (keptAnimeGirls.has(i)) keptAnimeGirls.delete(i); else keptAnimeGirls.add(i);
+  renderAdminDebugUI();
+}
+function renderDbgGirlTurntable() {
+  if (dbgActiveTab !== 'girls') return;
+  const pnl = document.getElementById('adminDebugPanel'), cv = document.getElementById('dbgGirlCanvas');
+  if (!pnl || pnl.classList.contains('hidden') || !cv) return;
+  if (!dbgGirlScene) {
+    dbgGirlScene = new THREE.Scene(); dbgGirlScene.background = new THREE.Color(0x1e1b4b); dbgGirlScene.environment = studioEnv;
+    dbgGirlScene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.35));
+    const k = new THREE.DirectionalLight(0xfff7ed, 1.5); k.position.set(2, 4, 6); dbgGirlScene.add(k);
+    dbgGirlCam = new THREE.PerspectiveCamera(28, 130 / 150, 0.2, 20); dbgGirlCam.position.set(0, 1.15, 3.25); dbgGirlCam.lookAt(0, 1.05, 0);
+    dbgGirlRig = createAnimeGirl3D(dbgGirlIdx, dbgGirlScene, 1.05);
+  }
+  if (dbgGirlRig) dbgGirlRig.rotation.y += 0.03;
+  const prev = new THREE.Vector2(); renderer.getSize(prev);
+  try {
+    renderer.setSize(130, 150, false);
+    renderer.render(dbgGirlScene, dbgGirlCam);
+    cv.getContext('2d').drawImage(renderer.domElement, 0, 0, 130, 150);
+  } finally { renderer.setSize(prev.x, prev.y, false); }
+}
 let dbgActiveTab = 'all';
 let savedStageLight = null;
 
@@ -4196,11 +5189,30 @@ function toggleAdminDebug() {
   if (!p.classList.contains('hidden')) renderAdminDebugUI();
 }
 function adminSetTab(t) { dbgActiveTab = t; renderAdminDebugUI(); }
-function adminSetProto(key, num) { protoConfig[key].proto = num; initAudio(); SFX.uiSelect(); renderAdminDebugUI(); }
+function adminSetProto(key, num) {
+  protoConfig[key].proto = num; initAudio(); SFX.uiSelect();
+  if (state.screen === 'play' && key === 'animecon' && gameConfig.stage === 'animecon') { state.stage = build3DStage('animecon'); }
+  if (state.screen === 'play' && key === 'umingle' && gameConfig.stage === 'umingle') { state.stage = build3DStage('umingle'); }
+  renderAdminDebugUI();
+}
+function adminTestRingBreakout(side) {
+  if (state.screen !== 'play' || !state.stageAnim || state.stageAnim.type !== 'umingle') { alert('Load Umingle Live stage first!'); return; }
+  const cam = side < 0 ? state.stageAnim.liveCamL : state.stageAnim.liveCamR;
+  if (cam) { cam.mode = 'blackout'; cam.timer = 18; cam.cd = 0; }
+}
+function adminLoadStage(stKey) {
+  gameConfig.stageChoice = stKey; gameConfig.stage = stKey;
+  if (state.screen !== 'play') startGame();
+  else { state.stage = build3DStage(stKey); captureStageLighting(); adminResetPositions(); }
+}
 function adminSetSlider(key, prop, val) {
   protoConfig[key][prop] = Number(val);
   const el = document.getElementById(`dbgVal_${key}_${prop}`);
   if (el) el.textContent = Number(val).toFixed(2);
+  if (state.screen === 'play' && key === 'animecon' && gameConfig.stage === 'animecon') {
+    if (prop === 'clutter') state.stage = build3DStage('animecon');
+    else if (state.stageAnim && state.stageAnim.applyTuning) state.stageAnim.applyTuning();
+  }
 }
 function adminEnsurePlayTarget(charKey) {
   if (state.screen !== 'play' || state.fighters.length === 0) { alert('Start a match first, then open Debug Menu (F2 / ~) to test live!'); return false; }
@@ -4261,16 +5273,18 @@ function adminTestUltimate(charKey) {
   startMove(f, 'fs_startup', 1);
 }
 function adminCopyConfig() {
-  const txt = JSON.stringify(protoConfig, null, 2);
+  const keptList = [...keptAnimeGirls].sort((a,b)=>a-b).map(i => `#${i+1} ${ANIME_GIRL_DEFS[i].name}`);
+  const txt = JSON.stringify({ protoConfig, keptAnimeGirls: keptList }, null, 2);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
   const b = document.getElementById('dbgCopyBtn');
-  if (b) { b.textContent = '✓ Copied!'; setTimeout(() => { b.textContent = '📋 Copy JSON'; }, 1400); }
+  if (b) { b.textContent = '✓ Copied!'; setTimeout(() => { b.textContent = '📋 Copy'; }, 1400); }
 }
 function renderAdminDebugUI() {
   const tabsEl = document.getElementById('dbgTabs');
   const bodyEl = document.getElementById('dbgBody');
   if (!tabsEl || !bodyEl) return;
-  const tabs = [['all','All 4'],['johan','Johan'],['ametikin','Ametikin'],['hideki','Hideki'],['josh','Josh']];
+  if (!['umingle','animecon','girls','abilities'].includes(dbgActiveTab)) dbgActiveTab = 'umingle';
+  const tabs = [['umingle','Umingle'],['animecon','AnimeCon'],['girls','30 Girls'],['abilities','Abilities']];
   tabsEl.innerHTML = tabs.map(([k, lbl]) => `<button class="m-btn ${dbgActiveTab===k?'active':''}" onclick="adminSetTab('${k}')">${lbl}</button>`).join('');
   const mkSl = (key, prop, lbl, min, max, step) => {
     const v = protoConfig[key][prop];
@@ -4278,7 +5292,34 @@ function renderAdminDebugUI() {
   };
   const mkProtos = (key, names) => `<div class="dbg-proto-row">${[1,2,3].map(n => `<button class="m-btn ${protoConfig[key].proto===n?'active':''}" style="flex:1;" onclick="adminSetProto('${key}',${n})">P${n}: ${names[n-1]}</button>`).join('')}</div>`;
   let html = '';
-  if (dbgActiveTab === 'all' || dbgActiveTab === 'johan') {
+  if (dbgActiveTab === 'umingle') {
+    const rmNames = ['Rand 1-8','FaZeRed','CozyBed','BlueStd','Purple','Clutter','Luxury','Attic','Cyber'];
+    const rmBtns = `<div class="dbg-proto-row" style="flex-wrap:wrap;">${[0,1,2,3,4,5,6,7,8].map(n => `<button class="m-btn ${protoConfig.umingle.proto===n?'active':''}" style="flex:1 1 30%;" onclick="adminSetProto('umingle',${n})">${n===0?'P0:Rand':`P${n}:${rmNames[n]}`}</button>`).join('')}</div>`;
+    html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#c084fc;">8 Streamer Bedrooms & Ring Crawl</span></div>${rmBtns}
+      ${mkSl('umingle','swapSec','Skip Secs',1.5,12.0,0.5)}${mkSl('umingle','loadSec','Load Secs',0.2,3.5,0.1)}${mkSl('umingle','camZoom','Cam Zoom',2.2,4.2,0.05)}${mkSl('umingle','roomLight','Room Light',0.3,1.8,0.1)}${mkSl('umingle','ringScale','Ring Scale',2.2,4.6,0.1)}${mkSl('umingle','ringY','Ring Y',-1.0,2.2,0.05)}${mkSl('umingle','chatSpd','Chat Speed',0.4,2.5,0.1)}
+      <div class="dbg-test-row"><button class="m-btn active" style="background:#7c3aed;" onclick="adminLoadStage('umingle')">▶ Load Umingle</button><button class="m-btn active" onclick="adminTestRingBreakout(-1)">Ring Left</button><button class="m-btn active" onclick="adminTestRingBreakout(1)">Ring Right</button></div></div>`;
+  }
+  if (dbgActiveTab === 'animecon') {
+    const mkAcProtos = (names) => `<div class="dbg-proto-row" style="flex-wrap:wrap;">${names.map((nm,i) => `<button class="m-btn ${protoConfig.animecon.proto===(i+1)?'active':''}" style="flex:1 1 30%;" onclick="adminSetProto('animecon',${i+1})">P${i+1}:${nm}</button>`).join('')}</div>`;
+    html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#f472b6;">5 Unique Anime Con Prototypes</span></div>
+      ${mkAcProtos(['Alley','MegaExpo','AkibaFest','Arcade','IdolCafe'])}
+      ${mkSl('animecon','bgShade','BG Shade',0.25,1.5,0.05)}${mkSl('animecon','platGlow','Plat Contrast',0.4,2.2,0.05)}${mkSl('animecon','fgLight','Stage Light',0.5,2.2,0.05)}${mkSl('animecon','spotlight','Spotlights',0.3,2.0,0.1)}${mkSl('animecon','clutter','Clutter',0.4,2.0,0.1)}${mkSl('animecon','crowd','Crowd Spd',0.2,2.2,0.1)}${mkSl('animecon','tremor','Quake',0.4,2.0,0.1)}
+      <div class="dbg-test-row"><button class="m-btn active" style="background:#db2777;" onclick="adminLoadStage('animecon')">▶ Load AnimeCon</button><button class="m-btn active" onclick="triggerStageTremor(0,0,1.4)">💥 Booth Quake</button></div></div>`;
+  }
+  if (dbgActiveTab === 'girls') {
+    const gd = ANIME_GIRL_DEFS[dbgGirlIdx];
+    const isKept = keptAnimeGirls.has(dbgGirlIdx);
+    html += `<div class="dbg-girl-viewer"><canvas id="dbgGirlCanvas" width="130" height="150"></canvas><div>
+      <div style="font-size:14px;font-weight:900;color:#fde047;">#${dbgGirlIdx+1} ${gd.name}</div>
+      <div style="font-size:10.5px;color:#cbd5e1;margin:4px 0;">Hair: <b>${gd.hair}</b> • Outfit: <b>${gd.outfit}</b><br/>Acc: <b>${gd.acc}</b> • Prop: <b>${gd.prop}</b></div>
+      <button class="m-btn ${isKept?'active':''}" style="background:${isKept?'#16a34a':'#1e293b'};border-color:#4ade80;" onclick="toggleKeepGirl(${dbgGirlIdx})">${isKept?'✓ KEPT':'+ Keep Model'}</button>
+      <div style="font-size:9.5px;color:#94a3b8;margin-top:5px;">Kept (${keptAnimeGirls.size}/30) — click cards below to inspect 3D models</div>
+    </div></div><div class="dbg-girl-grid">` + ANIME_GIRL_DEFS.map((g, i) => `<div class="dbg-girl-card ${i===dbgGirlIdx?'active':''} ${keptAnimeGirls.has(i)?'kept':''}" onclick="selectDbgGirl(${i})">#${i+1}<br/>${g.name}</div>`).join('') + `</div>`;
+  }
+  if (dbgActiveTab === 'abilities') {
+    html += `<div style="font-size:10px;color:#94a3b8;margin-bottom:4px;">Fighter Prototype Controls (Johan / Ametikin / Hideki / Josh)</div>`;
+  }
+  if (dbgActiveTab === 'abilities') {
     html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#f87171;">1800Johan (Side-B / Up-B)</span></div>
       ${mkProtos('johan', ['Clean','Flame','Ultra'])}
       ${mkSl('johan','particles','Particles',0.2,3.0,0.1)}${mkSl('johan','glow','Glow/Size',0.4,2.2,0.1)}${mkSl('johan','motion','Spin/Spd',0.4,2.5,0.1)}
@@ -4290,13 +5331,13 @@ function renderAdminDebugUI() {
       ${mkSl('ametikin','particles','Particles',0.2,3.0,0.1)}${mkSl('ametikin','glow','Text Glow',0.5,2.2,0.1)}${mkSl('ametikin','motion','Orbit Spd',0.5,2.2,0.1)}${mkSl('ametikin','flash','Flash/Shake',0.2,2.4,0.1)}
       <div class="dbg-test-row"><button class="m-btn active" onclick="adminTestUltimate('ametikin')">▶ Fire Ultimate</button></div></div>`;
   }
-  if (dbgActiveTab === 'all' || dbgActiveTab === 'hideki') {
+  if (dbgActiveTab === 'abilities') {
     html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#facc15;">hidekidocs (Shirt-Rip Flex)</span></div>
       ${mkProtos('hideki', ['Clean','Anime','SunGod'])}
       ${mkSl('hideki','particles','Scraps',0.3,3.0,0.1)}${mkSl('hideki','glow','Muscle/Glow',0.5,2.2,0.1)}${mkSl('hideki','flash','YellowFlash',0.3,2.5,0.1)}${mkSl('hideki','motion','Spin/Pump',0.5,2.2,0.1)}
       <div class="dbg-test-row"><button class="m-btn active" style="background:#ca8a04;" onclick="adminTestUltimate('hidekidocs')">▶ Fire Ultimate</button></div></div>`;
   }
-  if (dbgActiveTab === 'all' || dbgActiveTab === 'josh') {
+  if (dbgActiveTab === 'abilities') {
     html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#38bdf8;">joshtwoh (Baby + Bottle)</span></div>
       ${mkProtos('josh', ['Cute','Ghost','Titan'])}
       ${mkSl('josh','duration','Seconds',3,20,1)}${mkSl('josh','bottleSize','Bottle Size',0.6,2.6,0.05)}${mkSl('josh','ringCount','Ring Flames',0,24,1)}${mkSl('josh','particles','Trail Flames',0.0,3.0,0.1)}${mkSl('josh','lighting','Map Light',0.05,1.0,0.05)}${mkSl('josh','glow','Flame/Glow',0.5,2.5,0.1)}${mkSl('josh','motion','Orbit/Flick',0.4,2.6,0.1)}
@@ -5311,6 +6352,7 @@ function clearDynamicWorld() {
   state.smashOrb = null; state.finalSmashCutscene = null;
   state.stageAnim = null;
   state.impactFrameTimer = 0; state.shake = 0; state.hitstop = 0; state.raidCalloutTimer = 0;
+  disposeStageResources(); // DISPOSE_STAGE_RES_IN_CLEAR
   restoreStageLighting();
 }
 
@@ -5359,7 +6401,7 @@ function startGameCommon() {
   state.fighters = [];
   for (let i = 0; i < cnt; i++) {
     const t = cnt === 1 ? 0 : (i / (cnt - 1)) * 2 - 1;
-    const spawnX = t * (state.stage.halfW - 1.5);
+    const spawnX = t * (Math.min(7.8, state.stage.halfW) - 1.5);
     const isCPU = (gameConfig.mode === 'online')
       ? !net.occupiedSlots[i]
       : !(i === 0 || (i === 1 && gameConfig.mode === '2p'));
@@ -5371,7 +6413,8 @@ function startGameCommon() {
 function startGame() {
   if (net.connected && net.role === 'client') return;
   if (gameConfig.stageChoice === 'random') {
-    gameConfig.stage = Math.random() < 0.5 ? 'battlefield' : 'umingle';
+    const pool = ['battlefield', 'umingle', 'animecon'];
+    gameConfig.stage = pool[Math.floor(Math.random() * pool.length)];
   } else {
     gameConfig.stage = gameConfig.stageChoice;
   }
@@ -5474,6 +6517,7 @@ function applyHit(attacker, defender, opts) {
   if (killSpark) SFX.impactKill(); else if (heavy) SFX.hitHeavy(); else SFX.hitLight();
   const isMaxRizz = attacker && attacker.charKey==='nater4l' && attacker.rizzGauge>=100;
   spawnMeleeBurst(defender.x, defender.y + 0.95, heavy, killSpark, isMaxRizz ? 0xf43f5e : null);
+  triggerStageTremor(defender.x, defender.y, heavy ? 1.0 : 0.45);
   if (isMaxRizz) spawnMiniHeartBurst(defender.x, defender.y + 0.95, 6);
 }
 
@@ -6178,7 +7222,7 @@ function checkCollisions(f, dropThrough, prevY=f.y) {
   }
 
   if (!dropThrough && f.vy <= 0) {
-    for (const p of st.plats) { if (f.x >= p.x1 - 0.15 && f.x <= p.x2 + 0.15 && prevY >= p.y - 0.22 && f.y <= p.y) { f.y = p.y; f.vy = 0; onGround = true; } }
+    for (const p of st.plats) { if (p.active === false) continue; if (f.x >= p.x1 - 0.15 && f.x <= p.x2 + 0.15 && prevY >= p.y - 0.22 && f.y <= p.y) { f.y = p.y; f.vy = 0; onGround = true; } }
   }
 
   if (onGround) {
@@ -7316,8 +8360,9 @@ function updateSmashCamera() {
   if (state.hitstop > 4) desiredZ -= 0.8;
   desiredZ = Math.max(7.0, Math.min(27.0, desiredZ));
 
+  const minCamY = gameConfig.stage === 'animecon' ? -0.20 : -2.0;
   camState.targetX = Math.max(-9.0, Math.min(9.0, midX * 0.85));
-  camState.targetY = Math.max(-2.0, Math.min(9.5, midY * 0.85));
+  camState.targetY = Math.max(minCamY, Math.min(9.5, midY * 0.85));
   camState.targetZ = desiredZ;
 
   camState.x = lerp(camState.x, camState.targetX, 0.10);
@@ -7514,10 +8559,11 @@ function drawHUD() {
 // ============================================================
 // STAGE SELECT THUMBNAILS & UI
 // ============================================================
-const STAGE_ORDER = ['battlefield', 'umingle', 'random'];
+const STAGE_ORDER = ['battlefield', 'umingle', 'animecon', 'random'];
 const STAGE_DATA = {
   battlefield: { name: 'Battlefield', sub: 'Classic 3-Platform Arena', badge: '01' },
-  umingle:     { name: 'Umingle Live', sub: 'Galaxy Final Destination', badge: '02', live: true },
+  umingle:     { name: 'Umingle Live', sub: 'Galaxy Cams & Live Chat', badge: '02' },
+  animecon:    { name: 'Anime Con', sub: 'Destructible Artist Alley', badge: '03' },
   random:      { name: 'Random', sub: 'Picks a stage at random', badge: '??' }
 };
 const STAGE_THUMBS = {};
@@ -7557,9 +8603,10 @@ function generateStageThumbnails() {
   const tCam = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 220);
   try {
     renderer.setSize(480, 270);
-    ['battlefield', 'umingle'].forEach(stKey => {
+    ['battlefield', 'umingle', 'animecon'].forEach(stKey => {
       build3DStage(stKey);
       if (stKey === 'umingle') { tCam.position.set(0, 2.7, 17.8); tCam.lookAt(0, 0.7, 0); }
+      else if (stKey === 'animecon') { tCam.position.set(0, 3.2, 15.8); tCam.lookAt(0, 1.5, 0); }
       else { tCam.position.set(0, 2.9, 16.5); tCam.lookAt(0, 0.65, 0); }
       renderer.render(scene, tCam);
       STAGE_THUMBS[stKey] = renderer.domElement.toDataURL('image/png');
@@ -7612,6 +8659,12 @@ function updateSSSUI(flashKey=null) {
     <span>${cur.name}</span>
     <span class="sub-desc">— ${cur.sub}</span>
   `;
+  const hBtn = document.getElementById('btnHazardsSSS');
+  if (hBtn) {
+    hBtn.textContent = `Hazards: ${gameConfig.stageHazards ? 'ON' : 'OFF'}`;
+    hBtn.classList.toggle('active', gameConfig.stageHazards);
+    hBtn.disabled = isNetClient;
+  }
   const btn = document.getElementById('sssFightBtn');
   btn.disabled = isNetClient;
   btn.textContent = isNetClient ? 'WAITING FOR HOST...' : 'BRAWL!';
@@ -8345,6 +9398,7 @@ function loop(ts) {
   lastTime = ts;
   while (acc >= STEP) { tick(); acc -= STEP; }
 
+  renderDbgGirlTurntable();
   if (state.screen === 'title' || state.screen === 'sss') {
     renderTitle3DScene();
     hctx.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
