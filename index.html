@@ -541,6 +541,21 @@
   .dbg-girl-card { cursor: pointer; background: #0f172a; border: 1.5px solid #334155; border-radius: 5px; padding: 3px; text-align: center; font-size: 9px; font-weight: 800; color: #cbd5e1; }
   .dbg-girl-card.active { border-color: #fde047; color: #fde047; background: #1e293b; }
   .dbg-girl-card.kept { border-color: #22c55e; box-shadow: inset 0 0 8px rgba(34,197,94,0.45); }
+  #controlsHintBar { position: absolute; top: 10px; left: 50%; z-index: 9; transform: translate(-50%, -18px); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 9px; background: linear-gradient(135deg, rgba(10,14,30,0.92), rgba(22,28,54,0.92)); backdrop-filter: blur(10px); border: 2px solid #facc15; border-radius: 12px; padding: 7px 13px; box-shadow: 0 10px 30px rgba(0,0,0,0.72), 0 0 20px rgba(250,204,21,0.22); transition: opacity 0.25s ease, transform 0.25s cubic-bezier(.16,1,.3,1), border-color 0.2s ease; }
+  #controlsHintBar.show { opacity: 1; transform: translate(-50%, 0); }
+  #controlsHintBar.mastered { border-color: #4ade80; box-shadow: 0 10px 30px rgba(0,0,0,0.72), 0 0 24px rgba(74,222,128,0.45); }
+  @media (max-width: 1280px) { #controlsHintBar { top: 44px; padding: 6px 10px; gap: 6px; } }
+  .ch-badge { background: #facc15; color: #0f172a; font-size: 11px; font-weight: 900; font-style: italic; padding: 4px 9px; border-radius: 5px; transform: skewX(-10deg); letter-spacing: 0.7px; white-space: nowrap; }
+  #controlsHintBar.mastered .ch-badge { background: #4ade80; }
+  .ch-item { display: flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 7px; background: rgba(255,255,255,0.05); border: 1.5px solid rgba(148,163,184,0.24); transition: 0.14s; }
+  .ch-item.done { border-color: rgba(74,222,128,0.65); background: rgba(34,197,94,0.14); }
+  .ch-keys { display: flex; gap: 3px; align-items: center; }
+  .ch-key { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; font-size: 10.5px; font-weight: 900; color: #f8fafc; background: linear-gradient(180deg, #334155, #1e293b); border: 1.5px solid #64748b; border-bottom: 3px solid #0f172a; border-radius: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.45); transition: 0.08s; }
+  .ch-key.lit { transform: translateY(1px); border-bottom-width: 2px; background: linear-gradient(180deg, #fde047, #eab308); color: #0f172a; border-color: #fff; box-shadow: 0 0 12px rgba(250,204,21,0.85); }
+  .ch-lbl { font-size: 10px; font-weight: 900; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap; }
+  .ch-item.done .ch-lbl { color: #86efac; }
+  .ch-close { pointer-events: auto; cursor: pointer; background: rgba(255,255,255,0.08); border: 1px solid #475569; color: #94a3b8; border-radius: 5px; font-size: 10px; font-weight: 900; padding: 3px 6px; margin-left: 2px; }
+  .ch-close:hover { color: #fff; background: #334155; }
 </style>
 </head>
 <body>
@@ -683,6 +698,7 @@
     <button class="mini-btn" id="btnTapJumpHUD" onclick="toggleTapJump()">Tap Jump: ON</button>
     <button class="mini-btn" id="btnBackMenuHUD" onclick="leaveOrBackToMenu()">Fighter Select</button>
   </div>
+  <div id="controlsHintBar"></div>
 
   <!-- ADMIN / PROTOTYPE DEBUG PANEL (Press F2 or ~ anytime) -->
   <div id="adminDebugPanel" class="hidden">
@@ -1706,10 +1722,13 @@ window.addEventListener('keydown', e => {
   if (state.screen === 'victory' && (e.code === 'Enter' || e.code === 'Space') && state.victoryData && state.victoryData.frame >= 100) {
     e.preventDefault(); showStatsScreen(); return;
   }
-  if (!keys[e.code]) justPressed[e.code] = true;
+  if (!keys[e.code]) { justPressed[e.code] = true; recordCtrlKeyEvent(e.code); }
   keys[e.code] = true;
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('mousedown', e => {
+  if (state.screen === 'play' && e.target && e.target.tagName === 'CANVAS') recordCtrlKeyEvent('MouseClick');
+});
 
 function readPlayerInput(playerIdx) {
   const inp = { left:false, right:false, up:false, down:false, tapUpJust:false, dedicatedJumpJust:false, attack:false, attackJust:false, special:false, specialJust:false, shield:false, smashJust:false };
@@ -3735,6 +3754,21 @@ function render3DCamFrame(camObj, lookX, t) {
     renderer.setRenderTarget(camObj.rt); renderer.clear(); renderer.render(camObj.scene, camObj.cam);
   } finally { renderer.setRenderTarget(null); renderer.setViewport(prevVP); }
 }
+function createMerchPieceMesh(kind, subVal, boothColor) {
+  if (kind === 0 && ANIME_GIRL_CANVASES.length > 0) {
+    const pt = new THREE.CanvasTexture(ANIME_GIRL_CANVASES[subVal % ANIME_GIRL_CANVASES.length]); pt.encoding = THREE.sRGBEncoding;
+    return new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.04), new THREE.MeshBasicMaterial({ map: pt }));
+  }
+  if (kind === 1) {
+    const cols = [0x10b981,0xf472b6,0x38bdf8,0xfacc15,0xef4444];
+    return new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: cols[subVal % cols.length] }));
+  }
+  const bx = new THREE.Group();
+  const boxM = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.36), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 }));
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.10), new THREE.MeshBasicMaterial({ color: 0xfef3c7 })); tape.position.y = 0.15;
+  const lbl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.38), new THREE.MeshBasicMaterial({ color: boothColor || 0xfacc15 }));
+  bx.add(boxM, tape, lbl); return bx;
+}
 function triggerStageTremor(x, y, strength=0.6) {
   const sa = state.stageAnim;
   if (!sa || sa.type !== 'animecon') return;
@@ -3748,39 +3782,31 @@ function triggerStageTremor(x, y, strength=0.6) {
       b.hp -= (strength > 0.8 ? 48 : 22);
       b.hitFlash = 8;
       // VENDOR_RUN_STAGE_HAZARD_V6
-      const mkMerchPiece = (kind) => {
-        if (kind === 0 && ANIME_GIRL_CANVASES.length > 0) {
-          const pt = new THREE.CanvasTexture(ANIME_GIRL_CANVASES[Math.floor(Math.random()*ANIME_GIRL_CANVASES.length)]); pt.encoding = THREE.sRGBEncoding;
-          return new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.04), new THREE.MeshBasicMaterial({ map: pt }));
-        }
-        if (kind === 1) return new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: [0x10b981,0xf472b6,0x38bdf8,0xfacc15,0xef4444][Math.floor(Math.random()*5)] }));
-        const bx = new THREE.Group();
-        const boxM = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.36), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 }));
-        const tape = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.10), new THREE.MeshBasicMaterial({ color: 0xfef3c7 })); tape.position.y = 0.15;
-        const lbl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.38), new THREE.MeshBasicMaterial({ color: b.color }));
-        bx.add(boxM, tape, lbl); return bx;
-      };
       const burstCnt = 1 + Math.floor(Math.random() * 4);
       for (let bi = 0; bi < burstCnt && sa.merchList.length < 36; bi++) {
-        const mm = mkMerchPiece(Math.floor(Math.random() * 3));
+        const kind = Math.floor(Math.random() * 3); const subVal = Math.floor(Math.random() * 30);
+        const mm = createMerchPieceMesh(kind, subVal, b.color);
         mm.position.set(b.x + (Math.random()-0.5)*2.4, b.y + 1.1 + Math.random()*0.9, 0.15);
         stageGroup.add(mm);
-        sa.merchList.push({ mesh: mm, x: mm.position.x, y: mm.position.y, vx: (Math.random()-0.5)*0.18, vy: 0.10 + Math.random()*0.12, life: 110, hitSet: new Set() });
+        sa.merchList.push({ id: Math.random().toString(36).slice(2,7), kind, subVal, bCol: b.color, mesh: mm, x: mm.position.x, y: mm.position.y, vx: (Math.random()-0.5)*0.18, vy: 0.10 + Math.random()*0.12, life: 110, hitSet: new Set() });
       }
       if (b.hp <= 0) {
         b.destroyed = true; b.respawn = 780; b.group.visible = false;
         b.platFalling = true; b.platFallVy = -0.04; b.roofHitSet.clear();
         if (state.stage && state.stage.plats[b.platIdx]) state.stage.plats[b.platIdx].active = false;
-        if (b.hasVendor && b.vendor) {
+        if (b.hasVendor && b.vendor && b.vendor.visible) {
           b.vendorFlee = true; b.vendorDir = Math.random() < 0.5 ? -1 : 1; b.vendorZ = 0.1; b.vendorHitSet.clear();
-          b.vendor.position.set(b.x, 0, -2.5);
+          b.vendor.position.set(b.vendor.position.x, 0, -1.42);
+        } else if (b.vendor) {
+          b.vendorFlee = false; b.vendor.visible = false;
         }
         SFX.hitHeavy(); spawnMeleeBurst(b.x, b.y + 1.2, true, true, 0xfacc15);
         const finCnt = 1 + Math.floor(Math.random() * 4);
         for (let k = 0; k < finCnt; k++) {
-          const db = mkMerchPiece(Math.floor(Math.random() * 3));
+          const kind = Math.floor(Math.random() * 3); const subVal = Math.floor(Math.random() * 30);
+          const db = createMerchPieceMesh(kind, subVal, b.color);
           db.position.set(b.x + (Math.random()-0.5)*2.4, b.y + 1.0 + Math.random()*1.0, (Math.random()-0.5)*0.6); stageGroup.add(db);
-          sa.merchList.push({ mesh: db, x: db.position.x, y: db.position.y, vx: (Math.random()-0.5)*0.24, vy: 0.16 + Math.random()*0.12, life: 95, hitSet: new Set() });
+          sa.merchList.push({ id: Math.random().toString(36).slice(2,7), kind, subVal, bCol: b.color, mesh: db, x: db.position.x, y: db.position.y, vx: (Math.random()-0.5)*0.24, vy: 0.16 + Math.random()*0.12, life: 95, hitSet: new Set() });
         }
       }
     }
@@ -4094,13 +4120,13 @@ function build3DStage(type) {
       else { const bag = createToteBagProp(0xffffff); bag.position.set(-p.w*0.42, 1.35, -0.35); bg.add(bag); }
       stageGroup.add(bg);
       const vIdx = Math.floor(Math.random() * 30);
-      const hasVendor = Math.random() < 0.76;
+      const hasVendor = Math.random() < 0.68;
       const v = createAnimeGirl3D(vIdx, stageGroup, 0.88);
       const vSh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.58), new THREE.MeshBasicMaterial({ map: CONTACT_SHADOW_TEX, transparent: true, opacity: 0.85, depthWrite: false }));
       vSh.rotation.x = -Math.PI / 2; vSh.position.y = 0.03; v.add(vSh);
       v.traverse(m => { if (m.isMesh && m !== vSh) m.castShadow = true; });
       const vx = p.x + (Math.random() - 0.5) * 0.7;
-      v.position.set(vx, 0, -3.15); v.visible = hasVendor;
+      v.position.set(vx, 0, -1.42); v.visible = hasVendor;
       booths.push({ group: bg, slab, platIdx: idx, basePlatY: p.y, curPlatY: p.y, platFalling: false, platFallVy: 0, roofHitSet: new Set(), x: p.x, y: 0, hp: 100, destroyed: false, respawn: 0, color: p.trim, hasVendor, vendor: v, vendorBaseX: vx, vendorPh: idx * 1.7, vendorFlee: false, vendorDir: 1, vendorHitSet: new Set(), hitFlash: 0 });
     });
 
@@ -4487,20 +4513,21 @@ function updateStageAnimations() {
         pushUmingleChat('Chat' + Math.floor(Math.random()*999), msg, ['#38bdf8','#facc15','#f472b6','#4ade80','#c084fc'][Math.floor(Math.random()*5)]);
       }
       const avgX = state.fighters.length ? state.fighters.reduce((s,f)=>s+f.x,0)/state.fighters.length : 0;
+      const isNetClient = net.connected && net.role === 'client'; // UMINGLE_NET_GUARD
       [[sa.liveCamL, sa.breakoutL], [sa.liveCamR, sa.breakoutR]].forEach(([cam, bo]) => {
-        cam.timer--;
+        if (!isNetClient) cam.timer--;
         if (cam.overlayBar) cam.overlayBar.visible = (cam.mode !== 'blackout' && cam.mode !== 'crawl');
         // UMINGLE_SKIP_LOAD_VARIANCE_V9
         if (cam.mode === 'loading') {
-          if (cam.timer <= 0) {
+          if (!isNetClient && cam.timer <= 0) {
             cam.mode = Math.random() < 0.30 ? 'staring' : 'talking';
             const skipJitter = (Math.random() * 2 - 1) * 1.0;
             cam.timer = Math.max(30, Math.round(((protoConfig.umingle.swapSec || 8.0) + skipJitter) * 60));
             swap3DCamStreamer(cam, ROSTER_ORDER[Math.floor(Math.random()*ROSTER_ORDER.length)]);
           }
         } else if (cam.mode === 'blackout') {
-          if (cam.timer <= 0) {
-            cam.mode = 'crawl'; cam.phase = 0;
+          if (!isNetClient && cam.timer <= 0) {
+            cam.mode = 'crawl'; cam.phase = 0; bo.ringShockDone = false;
             if (bo.rig) stageGroup.remove(bo.rig.root);
             bo.rig = createFighterRig(cam.charKey, stageGroup, false);
             bo.rig.root.scale.setScalar(protoConfig.umingle.ringScale || 3.70);
@@ -4534,7 +4561,7 @@ function updateStageAnimations() {
               } else {
                 r.torso.rotation.set(ap < 46 ? -0.28 : 0.42, 0, 0); r.head.rotation.set(-0.92, 0, 0);
                 r.armL.shoulder.rotation.set(-1.55, 0, -0.82); r.armR.shoulder.rotation.set(-1.55, 0, 0.82);
-                if (ap === 47) spawnShockRing(bo.x, 2.30, cam.accentCol, 0.34, 15);
+                if (ap >= 47 && !bo.ringShockDone) { bo.ringShockDone = true; spawnShockRing(bo.x, 2.30, cam.accentCol, 0.34, 15); }
               }
               if (cam.cd > 0) cam.cd--;
               if (gameConfig.stageHazards && cam.cd <= 0 && !(net.connected && net.role === 'client')) {
@@ -4551,18 +4578,20 @@ function updateStageAnimations() {
               r.hips.rotation.x = lerp(1.02, 1.25, p);
             } else {
               stageGroup.remove(r.root); bo.rig = null; bo.warn.visible = false;
-              const loadJitter = (Math.random() * 2 - 1) * 0.25;
-              cam.mode = 'loading'; cam.timer = Math.max(8, Math.round(((protoConfig.umingle.loadSec || 1.5) + loadJitter) * 60));
+              if (!isNetClient) {
+                const loadJitter = (Math.random() * 2 - 1) * 0.25;
+                cam.mode = 'loading'; cam.timer = Math.max(8, Math.round(((protoConfig.umingle.loadSec || 1.5) + loadJitter) * 60));
+              }
             }
           }
-        } else if (cam.timer <= 0) {
+        } else if (!isNetClient && cam.timer <= 0) {
           if (Math.random() < 0.24 && sa.camCooldown <= 0) { cam.mode = 'blackout'; cam.timer = 26; sa.camCooldown = 440; }
           else {
             const loadJitter = (Math.random() * 2 - 1) * 0.25;
             cam.mode = 'loading'; cam.timer = Math.max(8, Math.round(((protoConfig.umingle.loadSec || 1.5) + loadJitter) * 60));
           }
         }
-        if (cam.mode === 'loading' || state.frame % 2 === 0) render3DCamFrame(cam, avgX, t);
+        if (cam.dirty || cam.mode === 'loading' || state.frame % 2 === 0) { cam.dirty = false; render3DCamFrame(cam, avgX, t); }
       });
       if (sa.camCooldown > 0) sa.camCooldown--;
     }
@@ -4622,10 +4651,11 @@ function updateStageAnimations() {
       bv.mesh.userData.armL.rotation.set(-0.7 + Math.cos(vp) * 0.22, 0, -0.32);
       bv.mesh.userData.head.rotation.y = Math.sin(vp * 0.65) * 0.24;
     });
+    const isNetBoothClient = net.connected && net.role === 'client';
     sa.booths.forEach(b => {
       if (b.hitFlash > 0) { b.hitFlash--; b.group.position.x = b.x + (Math.random()-0.5)*0.18; } else b.group.position.x = b.x;
       if (b.platFalling && b.slab) {
-        b.platFallVy -= 0.018; b.curPlatY += b.platFallVy;
+        if (!isNetBoothClient) { b.platFallVy -= 0.018; b.curPlatY += b.platFallVy; }
         b.slab.position.y = b.curPlatY; b.slab.rotation.z += 0.03;
         if (gameConfig.stageHazards && !(net.connected && net.role === 'client')) {
           for (const f of state.fighters) {
@@ -4635,14 +4665,15 @@ function updateStageAnimations() {
             }
           }
         }
-        if (b.curPlatY <= 0.15) {
+        if (!isNetBoothClient && b.curPlatY <= 0.15) {
           b.platFalling = false; b.slab.visible = false;
           SFX.hitHeavy(); spawnShockRing(b.x, 0.08, b.color, 0.25, 12);
         }
       }
       if (b.vendorFlee && b.vendor) {
         b.vendor.position.z = lerp(b.vendor.position.z, 0.15, 0.18);
-        b.vendor.position.x += b.vendorDir * 0.18; b.vendor.rotation.y = b.vendorDir > 0 ? Math.PI/2 : -Math.PI/2;
+        if (!isNetBoothClient) b.vendor.position.x += b.vendorDir * 0.18;
+        b.vendor.rotation.y = b.vendorDir > 0 ? Math.PI/2 : -Math.PI/2;
         b.vendor.userData.hips.position.y = 0.86 + Math.abs(Math.sin(t * 22)) * 0.08;
         b.vendor.userData.armL.rotation.x = -2.7; b.vendor.userData.armR.rotation.x = -2.7;
         if (gameConfig.stageHazards && b.vendor.visible && !(net.connected && net.role === 'client')) {
@@ -4653,16 +4684,16 @@ function updateStageAnimations() {
             }
           }
         }
-        if (Math.abs(b.vendor.position.x) > 28) b.vendor.visible = false;
+        if (!isNetBoothClient && Math.abs(b.vendor.position.x) > 28) b.vendor.visible = false;
       }
-      if (b.destroyed) {
+      if (!isNetBoothClient && b.destroyed) {
         b.respawn--;
         if (b.respawn <= 0) {
           b.destroyed = false; b.hp = 100; b.group.visible = true; b.vendorFlee = false;
           b.platFalling = false; b.curPlatY = b.basePlatY;
           if (b.slab) { b.slab.visible = true; b.slab.position.set(b.x, b.basePlatY, 0); b.slab.rotation.z = 0; }
           if (state.stage && state.stage.plats[b.platIdx]) state.stage.plats[b.platIdx].active = true;
-          b.hasVendor = Math.random() < 0.76;
+          b.hasVendor = Math.random() < 0.68;
           b.vendor.visible = b.hasVendor; b.vendor.position.set(b.vendorBaseX, 0, -1.42); b.vendor.rotation.y = 0;
           b.vendor.userData.hips.position.y = 0.86;
           b.vendor.userData.armL.rotation.x = -0.25; b.vendor.userData.armR.rotation.x = -0.65;
@@ -4673,7 +4704,7 @@ function updateStageAnimations() {
       const m = sa.merchList[i]; m.life--; m.vy -= 0.014; m.x += m.vx; m.y += m.vy;
       m.mesh.position.set(m.x, m.y, 0.15); m.mesh.rotation.z += 0.16; m.mesh.rotation.x += 0.12;
       if (m.y < 0.15) { m.y = 0.15; m.vy = Math.abs(m.vy) * 0.35; m.vx *= 0.8; }
-      if (m.life <= 0) { stageGroup.remove(m.mesh); sa.merchList.splice(i, 1); }
+      if ((!isNetBoothClient && m.life <= 0) || m.life <= -60) { stageGroup.remove(m.mesh); sa.merchList.splice(i, 1); }
     }
     return;
   }
@@ -6326,7 +6357,133 @@ function updateFinalSmashCutscene() {
 // ============================================================
 // MATCH LIFECYCLE, MOVESETS & REAL WEIGHT PHYSICS
 // ============================================================
+const ctrlHelp = {
+  active: false, dismissed: false, masteredTimer: 0, showTimer: 0,
+  pressLog: [], wrongLog: [], didMove: false, didJump: false,
+  didAttack: false, didSpecial: false, didHit: false, hitsLanded: 0,
+  lastDmgDealt: 0, moveDist: 0, activePlayerIdx: 0, renderSig: ''
+};
+function hideControlsHint() {
+  ctrlHelp.active = false;
+  const bar = document.getElementById('controlsHintBar');
+  if (bar) bar.classList.remove('show', 'mastered');
+}
+function resetCtrlHelp() {
+  ctrlHelp.active = false; ctrlHelp.dismissed = false; ctrlHelp.masteredTimer = 0; ctrlHelp.showTimer = 0;
+  ctrlHelp.pressLog = []; ctrlHelp.wrongLog = [];
+  ctrlHelp.didMove = false; ctrlHelp.didJump = false; ctrlHelp.didAttack = false;
+  ctrlHelp.didSpecial = false; ctrlHelp.didHit = false; ctrlHelp.hitsLanded = 0;
+  ctrlHelp.lastDmgDealt = 0; ctrlHelp.moveDist = 0; ctrlHelp.activePlayerIdx = 0; ctrlHelp.renderSig = '';
+  const bar = document.getElementById('controlsHintBar');
+  if (bar) { bar.classList.remove('show', 'mastered'); bar.innerHTML = ''; }
+}
+function dismissControlsHintManually() {
+  ctrlHelp.dismissed = true;
+  hideControlsHint();
+}
+function recordCtrlKeyEvent(code) {
+  if (state.screen !== 'play' || state.countdown > 0 || state.winner || state.paused) return;
+  const solo = (gameConfig.mode === '1p' || gameConfig.mode === 'online');
+  const p1Codes = ['KeyA','KeyD','KeyW','KeyS','Space','KeyJ','KeyK','KeyL','KeyU','ShiftLeft'];
+  const soloExtra = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyZ','KeyX','KeyC'];
+  const p2Codes = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Numpad0','Comma','Numpad1','Period','Numpad2','Slash','ShiftRight','Numpad3','KeyM','Numpad4'];
+  const isP1 = p1Codes.includes(code) || (solo && soloExtra.includes(code));
+  const isP2 = (gameConfig.mode === '2p') && p2Codes.includes(code);
+  if (isP1) ctrlHelp.activePlayerIdx = 0;
+  else if (isP2) ctrlHelp.activePlayerIdx = 1;
+  const ignoredSys = /^(F\d+|Meta|Alt|Control|Tab|Escape|CapsLock|PrintScreen|Audio|Media)/.test(code || '');
+  const now = state.frame;
+  if (!isP1 && !isP2 && !ignoredSys) {
+    ctrlHelp.wrongLog.push(now);
+    ctrlHelp.wrongLog = ctrlHelp.wrongLog.filter(f => now - f <= 120); // WRONG_ONLY_LOG
+  }
+}
+function updateControlsHintUI() {
+  if (state.screen !== 'play' || state.countdown > 0 || state.winner || state.paused) return;
+  const isGuest = net.connected && net.role === 'client';
+  const fIdx = isGuest ? net.mySlot : (gameConfig.mode === '2p' ? ctrlHelp.activePlayerIdx : 0);
+  const lf = state.fighters[fIdx];
+  if (!lf) return;
+  const now = state.frame;
+  ctrlHelp.wrongLog = ctrlHelp.wrongLog.filter(f => now - f <= 120); // WRONG_ONLY_TICK
+  if (Math.abs(lf.vx) > 0.04 || lf.state === 'run') ctrlHelp.moveDist += Math.abs(lf.vx);
+  if (ctrlHelp.moveDist > 2.2) ctrlHelp.didMove = true;
+  if (!lf.grounded && lf.vy > 0.08 && lf.state === 'jump') ctrlHelp.didJump = true;
+  if (lf.state === 'attack' && !['nb','sb','ub','db'].includes(lf.move)) ctrlHelp.didAttack = true;
+  if (lf.state === 'attack' && ['nb','sb','ub','db','fs_startup','finalsmash'].includes(lf.move)) ctrlHelp.didSpecial = true;
+  if (lf.dmgDealt > ctrlHelp.lastDmgDealt + 0.5) {
+    ctrlHelp.hitsLanded++;
+    ctrlHelp.lastDmgDealt = lf.dmgDealt;
+    ctrlHelp.didHit = true;
+  }
+  const hasEnemy = state.fighters.length > 1;
+  const masteredNow = ctrlHelp.didMove && ctrlHelp.didAttack && (hasEnemy ? (ctrlHelp.didHit && ctrlHelp.hitsLanded >= 2) : (ctrlHelp.didJump && ctrlHelp.didSpecial));
+  if (!ctrlHelp.active) {
+    const triggerSpam = !ctrlHelp.dismissed && !masteredNow && ctrlHelp.wrongLog.length >= 4;
+    const reTriggerConfused = ctrlHelp.dismissed && ctrlHelp.wrongLog.length >= 5;
+    if (triggerSpam || reTriggerConfused) {
+      ctrlHelp.active = true; ctrlHelp.dismissed = false; ctrlHelp.showTimer = 0; ctrlHelp.masteredTimer = 0; ctrlHelp.wrongLog = []; ctrlHelp.pressLog = [];
+    } else return;
+  }
+  const bar = document.getElementById('controlsHintBar');
+  if (!bar) return;
+  const p2Mode = (gameConfig.mode === '2p' && ctrlHelp.activePlayerIdx === 1);
+  const sig = `${p2Mode?2:1}_${gameConfig.tapJump?1:0}_${lf.hasFinalSmash?1:0}`;
+  if (ctrlHelp.renderSig !== sig) {
+    ctrlHelp.renderSig = sig;
+    const specLbl = lf.hasFinalSmash ? 'Aim+K: ULT!' : 'Special';
+    const items = p2Mode ? [
+      { id:'move', lbl:'Move', keys:[['←','ArrowLeft'],['→','ArrowRight']] },
+      { id:'jump', lbl:'Jump', keys:gameConfig.tapJump ? [['↑','ArrowUp'],['0','Numpad0']] : [['0','Numpad0']] },
+      { id:'atk',  lbl:'Attack', keys:[[',','Comma']] },
+      { id:'spec', lbl:specLbl, keys:[['.','Period']] },
+      { id:'smsh', lbl:'Smash', keys:[['M','KeyM']] },
+      { id:'shld', lbl:'Shield', keys:[['/','Slash']] }
+    ] : [
+      { id:'move', lbl:'Move', keys:[['A','KeyA'],['D','KeyD']] },
+      { id:'jump', lbl:'Jump', keys:gameConfig.tapJump ? [['SPACE','Space'],['W','KeyW']] : [['SPACE','Space']] },
+      { id:'atk',  lbl:'Attack', keys:[['J','KeyJ']] },
+      { id:'spec', lbl:specLbl, keys:[['K','KeyK']] },
+      { id:'smsh', lbl:'Smash', keys:[['U','KeyU']] },
+      { id:'shld', lbl:'Shield', keys:[['L','KeyL']] }
+    ];
+    const pBadge = gameConfig.mode === '2p' ? (p2Mode ? 'P2 CONTROLS' : 'P1 CONTROLS') : 'CONTROLS';
+    bar.innerHTML = `<span class="ch-badge" id="chBadge">${pBadge}</span>` +
+      items.map(it => `<div class="ch-item" id="chItem_${it.id}"><div class="ch-keys">${it.keys.map(k => `<span class="ch-key" data-code="${k[1]}">${k[0]}</span>`).join('')}</div><span class="ch-lbl">${it.lbl}</span></div>`).join('') +
+      `<button class="ch-close" onclick="dismissControlsHintManually()">✕</button>`;
+  }
+  bar.classList.add('show');
+  ctrlHelp.showTimer++;
+  const doneMap = { move: ctrlHelp.didMove, jump: ctrlHelp.didJump, atk: ctrlHelp.didAttack, spec: ctrlHelp.didSpecial };
+  for (const id in doneMap) {
+    const el = document.getElementById('chItem_' + id);
+    if (el) el.classList.toggle('done', !!doneMap[id]);
+  }
+  bar.querySelectorAll('.ch-key').forEach(kEl => {
+    const c = kEl.getAttribute('data-code');
+    const solo = (gameConfig.mode === '1p' || gameConfig.mode === 'online');
+    let pressed = !!keys[c];
+    if (solo && c === 'KeyA' && keys['ArrowLeft']) pressed = true;
+    if (solo && c === 'KeyD' && keys['ArrowRight']) pressed = true;
+    if (solo && c === 'KeyW' && keys['ArrowUp']) pressed = true;
+    if (solo && c === 'KeyJ' && keys['KeyZ']) pressed = true;
+    if (solo && c === 'KeyK' && keys['KeyX']) pressed = true;
+    if (solo && c === 'KeyL' && keys['KeyC']) pressed = true;
+    kEl.classList.toggle('lit', pressed);
+  });
+  if (masteredNow && ctrlHelp.showTimer >= 120) {
+    ctrlHelp.masteredTimer++;
+    bar.classList.add('mastered');
+    const bEl = document.getElementById('chBadge');
+    if (bEl) bEl.textContent = 'GOT IT!';
+    if (ctrlHelp.masteredTimer >= 48) { ctrlHelp.dismissed = true; hideControlsHint(); }
+  } else {
+    ctrlHelp.masteredTimer = 0;
+    bar.classList.remove('mastered');
+  }
+}
 function clearDynamicWorld() {
+  hideControlsHint();
   state.fighters.forEach(f => {
     if (f.rig) {
       scene.remove(f.rig.root);
@@ -6394,6 +6551,7 @@ function startGameCommon() {
   state.frame = 0; state.hitstop = 0; state.shake = 0; state.impactFrameTimer = 0;
   state.countdown = 135; state.goTimer = 0; state.matchEndTimer = 0; state.winner = null;
   state.smashOrbTimer = 240;
+  resetCtrlHelp();
   state.stage = build3DStage(gameConfig.stage);
   captureStageLighting();
 
@@ -7370,6 +7528,18 @@ function broadcastHostSnapshot() {
     met: state.matchEndTimer,
     raidCt: state.raidCalloutTimer,
     raids: raidKids,
+    booths: (state.stageAnim && state.stageAnim.type === 'animecon') ? state.stageAnim.booths.map(b => ({
+      d: b.destroyed ? 1 : 0, pf: b.platFalling ? 1 : 0, py: +b.curPlatY.toFixed(2),
+      hf: b.hitFlash > 0 ? 1 : 0, vf: b.vendorFlee ? 1 : 0,
+      vx: b.vendor ? +b.vendor.position.x.toFixed(2) : 0, vd: b.vendorDir,
+      vv: (b.vendor && b.vendor.visible) ? 1 : 0, hv: b.hasVendor ? 1 : 0
+    })) : null,
+    merch: (state.stageAnim && state.stageAnim.type === 'animecon') ? state.stageAnim.merchList.map(m => ({
+      id: m.id, k: m.kind, sv: m.subVal, bc: m.bCol, x: +m.x.toFixed(2), y: +m.y.toFixed(2), vx: +m.vx.toFixed(3), vy: +m.vy.toFixed(3)
+    })) : null,
+    ucams: (state.stageAnim && state.stageAnim.type === 'umingle') ? [state.stageAnim.liveCamL, state.stageAnim.liveCamR].map(c => ({
+      ck: c.charKey, rp: c.roomProto, md: c.mode, ph: c.phase
+    })) : null,
     fs: state.finalSmashCutscene ? {
       ownerId: state.finalSmashCutscene.owner.id,
       oppIds: state.finalSmashCutscene.opps.map(o => o.id),
@@ -7403,6 +7573,104 @@ function applyHostSnapshot(snap) {
   state.countdown = snap.cd;
   state.goTimer = snap.go;
   if (typeof snap.raidCt === 'number') state.raidCalloutTimer = snap.raidCt;
+  if (snap.booths && state.stageAnim && state.stageAnim.type === 'animecon') {
+    snap.booths.forEach((sb, idx) => {
+      const b = state.stageAnim.booths[idx];
+      if (!b) return;
+      if (sb.hf && b.hitFlash <= 0) {
+        b.hitFlash = 6;
+        state.stageAnim.shakeTimer = Math.max(state.stageAnim.shakeTimer, 10);
+        state.stageAnim.shakeAmt = Math.max(state.stageAnim.shakeAmt, 0.45);
+      }
+      if (sb.d && !b.destroyed) {
+        SFX.hitHeavy(); spawnMeleeBurst(b.x, b.y + 1.2, true, true, 0xfacc15);
+        state.stageAnim.shakeTimer = Math.max(state.stageAnim.shakeTimer, 20);
+        state.stageAnim.shakeAmt = Math.max(state.stageAnim.shakeAmt, 0.9);
+        if (b.slab) b.slab.rotation.z = 0;
+      }
+      if (b.platFalling && !sb.pf && sb.py <= 0.35) {
+        SFX.hitHeavy(); spawnShockRing(b.x, 0.08, b.color, 0.25, 12);
+      }
+      b.destroyed = !!sb.d;
+      b.group.visible = !b.destroyed;
+      b.platFalling = !!sb.pf;
+      b.curPlatY = sb.py;
+      if (state.stage && state.stage.plats[b.platIdx]) state.stage.plats[b.platIdx].active = !b.destroyed;
+      if (b.slab) {
+        b.slab.visible = (!b.destroyed || b.platFalling);
+        b.slab.position.set(b.x, b.curPlatY, 0);
+        if (!b.destroyed && !b.platFalling) b.slab.rotation.z = 0;
+      }
+      b.hasVendor = !!sb.hv;
+      b.vendorFlee = !!sb.vf;
+      b.vendorDir = sb.vd;
+      if (b.vendor) {
+        b.vendor.visible = !!sb.vv;
+        if (b.vendorFlee) {
+          b.vendor.position.z = lerp(b.vendor.position.z, 0.15, 0.25);
+          b.vendor.position.x = sb.vx;
+        } else if (!b.destroyed) {
+          b.vendor.position.set(b.vendorBaseX, 0, -1.42); // SYNC_VENDOR_FRONT
+          b.vendor.rotation.y = 0;
+          b.vendor.userData.hips.position.y = 0.86;
+          b.vendor.userData.armL.rotation.x = -0.25;
+          b.vendor.userData.armR.rotation.x = -0.65;
+        }
+      }
+    });
+  }
+  if (snap.merch && state.stageAnim && state.stageAnim.type === 'animecon') {
+    const sa = state.stageAnim;
+    const activeIds = new Set(snap.merch.map(sm => sm.id));
+    for (let i = sa.merchList.length - 1; i >= 0; i--) {
+      if (!activeIds.has(sa.merchList[i].id)) {
+        stageGroup.remove(sa.merchList[i].mesh);
+        sa.merchList.splice(i, 1);
+      }
+    }
+    const byId = new Map(sa.merchList.map(m => [m.id, m]));
+    for (const sm of snap.merch) {
+      let m = byId.get(sm.id);
+      if (!m) {
+        const mesh = createMerchPieceMesh(sm.k, sm.sv, sm.bc);
+        mesh.position.set(sm.x, sm.y, 0.15);
+        stageGroup.add(mesh);
+        m = { id: sm.id, kind: sm.k, subVal: sm.sv, bCol: sm.bc, mesh, x: sm.x, y: sm.y, vx: sm.vx, vy: sm.vy, life: 120 };
+        sa.merchList.push(m);
+      } else {
+        m.x = lerp(m.x, sm.x, 0.6);
+        m.y = lerp(m.y, sm.y, 0.6);
+        m.vx = sm.vx; m.vy = sm.vy;
+      }
+    }
+  }
+  if (snap.ucams && state.stageAnim && state.stageAnim.type === 'umingle') {
+    const cams = [[state.stageAnim.liveCamL, state.stageAnim.breakoutL], [state.stageAnim.liveCamR, state.stageAnim.breakoutR]];
+    snap.ucams.forEach((sc, idx) => {
+      const [cam, bo] = cams[idx];
+      if (!cam || !bo) return;
+      if (cam.charKey !== sc.ck || cam.roomProto !== sc.rp) {
+        if (cam.charKey !== sc.ck) swap3DCamStreamer(cam, sc.ck);
+        cam.roomProto = sc.rp;
+        cam.dirty = true;
+      }
+      if (cam.mode !== sc.md) {
+        cam.mode = sc.md;
+        cam.dirty = true;
+        if (sc.md === 'crawl') {
+          cam.phase = sc.ph; bo.ringShockDone = false;
+          if (bo.rig) stageGroup.remove(bo.rig.root);
+          bo.rig = createFighterRig(cam.charKey, stageGroup, false);
+          bo.rig.root.scale.setScalar(protoConfig.umingle.ringScale || 3.70);
+          bo.rig.root.position.set(bo.x, protoConfig.umingle.ringY, -8.3);
+        } else if (bo.rig) {
+          stageGroup.remove(bo.rig.root); bo.rig = null; bo.warn.visible = false;
+        }
+      } else if (sc.md === 'crawl' && Math.abs(cam.phase - sc.ph) > 2) {
+        cam.phase = sc.ph;
+      }
+    });
+  }
 
   if (snap.winId >= 0 && !state.winner && state.fighters[snap.winId]) {
     state.winner = state.fighters[snap.winId];
@@ -9211,6 +9479,7 @@ function tick() {
   state.stepOnce = false;
 
   updateStageAnimations();
+  updateControlsHintUI();
 
   if (net.connected && net.role === 'client') {
     const localInp = readPlayerInput(0);
@@ -9393,6 +9662,7 @@ function renderCSS3DPreviews() {
 }
 
 function loop(ts) {
+  try { // SAFE_LOOP_GUARD
   if (!lastTime) lastTime = ts;
   acc += Math.min(100, ts - lastTime);
   lastTime = ts;
@@ -9412,6 +9682,7 @@ function loop(ts) {
     renderVictoryAndLosers();
     hctx.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
   }
+  } catch (err) { console.error(err); }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
