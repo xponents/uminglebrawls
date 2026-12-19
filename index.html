@@ -514,6 +514,27 @@
   }
   .res-actions { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
   .res-actions button { padding: 15px 32px !important; font-size: 18px !important; }
+
+  /* ADMIN / PROTOTYPE DEBUG MENU */
+  #adminDebugPanel {
+    position: fixed; top: 10px; left: 10px; z-index: 45;
+    width: min(370px, 92vw); max-height: 92vh; overflow-y: auto;
+    background: rgba(8, 12, 26, 0.94); backdrop-filter: blur(8px);
+    border: 2.5px solid #facc15; border-radius: 10px; padding: 10px;
+    box-shadow: 0 12px 38px rgba(0,0,0,0.88); font-size: 11px; color: #e2e8f0;
+  }
+  .dbg-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #334155; padding-bottom: 6px; margin-bottom: 8px; }
+  .dbg-head b { font-size: 13px; color: #fde047; font-style: italic; letter-spacing: 0.5px; }
+  .dbg-tabs { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+  .dbg-sec { background: rgba(30, 41, 59, 0.72); border: 1.5px solid #475569; border-radius: 7px; padding: 7px 8px; margin-bottom: 7px; }
+  .dbg-sec-title { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 11.5px; margin-bottom: 5px; }
+  .dbg-proto-row { display: flex; gap: 4px; margin-bottom: 5px; }
+  .dbg-sl-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-weight: 800; font-size: 10px; }
+  .dbg-sl-row span.lbl { width: 64px; color: #cbd5e1; }
+  .dbg-sl-row input[type=range] { flex: 1; height: 6px; cursor: pointer; accent-color: #facc15; }
+  .dbg-sl-row span.val { width: 32px; text-align: right; color: #fde047; font-weight: 900; }
+  .dbg-test-row { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+  .dbg-foot { display: flex; gap: 6px; justify-content: space-between; margin-top: 6px; border-top: 1px solid #334155; padding-top: 6px; }
 </style>
 </head>
 <body>
@@ -648,6 +669,22 @@
     <button class="mini-btn" style="border-color:#c084fc;" onclick="openAudioModal()">🔊 Audio</button>
     <button class="mini-btn" id="btnTapJumpHUD" onclick="toggleTapJump()">Tap Jump: ON</button>
     <button class="mini-btn" id="btnBackMenuHUD" onclick="leaveOrBackToMenu()">Fighter Select</button>
+  </div>
+
+  <!-- ADMIN / PROTOTYPE DEBUG PANEL (Press F2 or ~ anytime) -->
+  <div id="adminDebugPanel" class="hidden">
+    <div class="dbg-head">
+      <b>🛠 PROTOTYPE ADMIN MENU (F2 / ~)</b>
+      <button class="m-btn" onclick="toggleAdminDebug()">✕</button>
+    </div>
+    <div class="dbg-tabs" id="dbgTabs"></div>
+    <div id="dbgBody"></div>
+    <div class="dbg-foot">
+      <button class="m-btn" id="dbgPauseBtn" style="background:#0284c7;border-color:#7dd3fc;color:#fff;" onclick="togglePause()">⏸ Pause</button>
+      <button class="m-btn" onclick="stepOneFrame()">+1 Fr</button>
+      <button class="m-btn" onclick="adminResetPositions()">↺ Reset</button>
+      <button class="m-btn" id="dbgCopyBtn" style="background:#7c3aed;border-color:#ddd6fe;color:#fff;" onclick="adminCopyConfig()">📋 Copy</button>
+    </div>
   </div>
 
 <!-- STAGE SELECT SCREEN -->
@@ -1020,6 +1057,12 @@ const SFX = {
   reflect: () => playTone(600, 1450, 0.14, 'sine', 0.14),
   counter: () => { playTone(880, 1760, 0.12, 'square', 0.14); playTone(320, 80, 0.18, 'sawtooth', 0.18, 0.06); },
   boing: () => playTone(240, 720, 0.18, 'sine', 0.15),
+  bark: () => { playTone(210 + Math.random()*70, 110, 0.09, 'sawtooth', 0.22); playNoise(0.08, 0.22, 1600); },
+  mommyShout: () => { playTone(420, 690, 0.18, 'triangle', 0.24); playTone(560, 320, 0.28, 'sawtooth', 0.22, 0.14); playNoise(0.22, 0.26, 2200, 0.08); },
+  shirtRip: () => { playBandNoise(0.26, 0.44, 2400, 0.8); playTone(380, 95, 0.18, 'sawtooth', 0.20); },
+  flexBoom: () => { playNoise(0.45, 0.56, 1200); playTone(160, 36, 0.48, 'sawtooth', 0.34); playTone(880, 1760, 0.22, 'triangle', 0.20); },
+  pacifierPop: () => { playTone(280, 920, 0.09, 'sine', 0.24); playTone(920, 420, 0.08, 'triangle', 0.18, 0.08); },
+  bottleBonk: () => { playTone(310, 130, 0.14, 'triangle', 0.26); playNoise(0.10, 0.22, 1400); },
   shieldHit: () => playTone(480, 260, 0.08, 'sine', 0.12),
   countdown: (go=false) => playTone(go?880:440, go?1174:440, go?0.25:0.12, 'triangle', 0.14)
 };
@@ -1066,7 +1109,7 @@ const CHAR_DATA = {
   },
   hidekidocs: {
     name: 'hidekidocs', title: 'Umingle Date Hijacker', arch: 'Roy / Marth',
-    color: '#3b82f6', hex: 0x3b82f6, fsCallout: 'GIRLFRIEND STOLEN!',
+    color: '#3b82f6', hex: 0x3b82f6, fsCallout: 'BUFF FLEX!',
     weight: 95, runSpeed: 0.194, groundAccel: 0.034, traction: 0.74,
     airSpeed: 0.156, airAccel: 0.016, jumpForce: 0.32, dJumpForce: 0.295,
     gravity: -0.0195, fallSpeed: -0.32, fastFall: -0.46,
@@ -1076,7 +1119,7 @@ const CHAR_DATA = {
   },
   ametikin: {
     name: 'ametikin', title: 'Discord E-Dating Lurker', arch: 'Falco',
-    color: '#ef4444', hex: 0xef4444, fsCallout: 'TRAPPED IN VC!',
+    color: '#ef4444', hex: 0xef4444, fsCallout: 'MOMMY?!',
     weight: 82, runSpeed: 0.138, groundAccel: 0.025, traction: 0.74,
     airSpeed: 0.114, airAccel: 0.018, jumpForce: 0.435, dJumpForce: 0.415,
     gravity: -0.0190, fallSpeed: -0.32, fastFall: -0.47,
@@ -1116,7 +1159,7 @@ const CHAR_DATA = {
   },
   joshtwoh: {
     name: 'joshtwoh', title: 'Chronically Online Hermit', arch: 'Duck Hunt / R.O.B.',
-    color: '#0ea5e9', hex: 0x0ea5e9, fsCallout: 'CAM FLASHBANG!',
+    color: '#0ea5e9', hex: 0x0ea5e9, fsCallout: 'BABY MODE!',
     weight: 86, runSpeed: 0.168, groundAccel: 0.030, traction: 0.74,
     airSpeed: 0.134, airAccel: 0.014, jumpForce: 0.34, dJumpForce: 0.31,
     gravity: -0.0172, fallSpeed: -0.27, fastFall: -0.41,
@@ -1152,7 +1195,7 @@ let gameConfig = {
 };
 
 const state = {
-  screen: 'title', frame: 0, hitstop: 0, shake: 0,
+  screen: 'title', frame: 0, hitstop: 0, shake: 0, paused: false, stepOnce: false,
   impactFrameTimer: 0, impactScreenPos: { x: 0.5, y: 0.5 }, impactKill: false,
   countdown: 0, goTimer: 0, matchEndTimer: 0, winner: null,
   stage: null, stageAnim: null, fighters: [], projectiles: [], traps: [], launchPads: [], chickens: [],
@@ -2182,7 +2225,8 @@ function createFighterRig(charKey, targetScene=scene, includeShadowBlob=false) {
   else if (charKey === 'joshtwoh') { torsoMat = new THREE.MeshStandardMaterial({ map: makeStitchSweaterTexture(), roughness: 0.78 }); isHoodie = true; sleeveColor = 0x1e3a8a; foreSleeve = true; }
   else { torsoMat = new THREE.MeshStandardMaterial({ map: makePlainShirtTexture('#111827'), roughness: 0.75 }); sleeveColor = 0x111827; }
 
-  torso.add(createSculptedTorsoMesh(torsoMat, isHoodie, widthScale));
+  const torsoMesh = createSculptedTorsoMesh(torsoMat, isHoodie, widthScale);
+  torso.add(torsoMesh);
 
   let goldChain = null, blueTapestry = null;
   if (isHoodie && charKey !== 'joshtwoh') {
@@ -2344,6 +2388,43 @@ function createFighterRig(charKey, targetScene=scene, includeShadowBlob=false) {
   let docSword = null, openTome = null, notesAppProp = null;
   let gamingChair = null, camFlashMesh = null, sweaterArmorShell = null;
   let takeoutCannon = null, bellyArmorPlate = null, earbudPropeller = null;
+  let shirtlessGroup = null, bicepL = null, bicepR = null;
+  let pacifierHand = null, pacifierMouth = null, giantBottle = null;
+  const babyFlameGroup = new THREE.Group();
+  const flameCones = [];
+  for (let fi = 0; fi < 24; fi++) {
+    const fc = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.46, 6), new THREE.MeshBasicMaterial({ color: fi % 2 === 0 ? 0x38bdf8 : 0x2563eb, transparent: true, opacity: 0.90 }));
+    babyFlameGroup.add(fc); flameCones.push(fc);
+  }
+  const babyHalo = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.055, 8, 28), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.88 }));
+  babyHalo.rotation.x = Math.PI / 2 - 0.32; babyHalo.position.y = 0.65; babyHalo.visible = false;
+  babyFlameGroup.add(babyHalo);
+  babyFlameGroup.userData = { cones: flameCones, halo: babyHalo };
+  babyFlameGroup.visible = false; root.add(babyFlameGroup);
+  if (charKey === 'hidekidocs') {
+    shirtlessGroup = new THREE.Group();
+    const bareTorso = createSculptedTorsoMesh(skinMat, false, widthScale);
+    shirtlessGroup.add(bareTorso);
+    [-0.095, 0.095].forEach(px => {
+      const pec = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), skinMat);
+      pec.scale.set(1.05, 0.80, 0.65); pec.position.set(px, 0.41, 0.135);
+      shirtlessGroup.add(pec);
+    });
+    for (let r = 0; r < 3; r++) {
+      [-0.045, 0.045].forEach(ax => {
+        const ab = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), skinMat);
+        ab.scale.set(1.0, 0.85, 0.55); ab.position.set(ax, 0.26 - r * 0.085, 0.148);
+        shirtlessGroup.add(ab);
+      });
+    }
+    shirtlessGroup.visible = false; torso.add(shirtlessGroup);
+    bicepL = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), skinMat);
+    bicepL.scale.set(1.0, 1.35, 1.0); bicepL.position.set(0, -0.14, 0); bicepL.visible = false;
+    armL.shoulder.add(bicepL);
+    bicepR = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), skinMat);
+    bicepR.scale.set(1.0, 1.35, 1.0); bicepR.position.set(0, -0.14, 0); bicepR.visible = false;
+    armR.shoulder.add(bicepR);
+  }
 
   if (charKey === '1800johan') {
     const gMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: 0x15803d, emissiveIntensity: 0.35, roughness: 0.28 });
@@ -2523,6 +2604,53 @@ function createFighterRig(charKey, targetScene=scene, includeShadowBlob=false) {
     sweaterArmorShell = new THREE.Mesh(new THREE.SphereGeometry(0.78, 16, 12), new THREE.MeshBasicMaterial({ color: 0x2563eb, wireframe: true, transparent: true, opacity: 0.65 }));
     sweaterArmorShell.position.y = 0.95; sweaterArmorShell.visible = false;
     root.add(sweaterArmorShell);
+    const makePacifier = () => {
+      const pg = new THREE.Group();
+      const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.045, 18), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45, roughness: 0.25 }));
+      shield.rotation.x = Math.PI / 2;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.024, 8, 18), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+      knob.position.z = 0.05;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.025, 8, 16), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      ring.position.set(0, -0.055, 0.095); ring.rotation.x = 0.5;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.92 }));
+      bulb.scale.set(0.85, 0.85, 1.55); bulb.position.z = -0.10;
+      pg.add(shield, rim, knob, ring, bulb);
+      return pg;
+    };
+    pacifierHand = makePacifier(); pacifierHand.position.set(0, -0.10, 0.14); pacifierHand.visible = false;
+    armR.hand.add(pacifierHand);
+    pacifierMouth = makePacifier(); pacifierMouth.position.set(0, -0.09, 0.24); pacifierMouth.visible = false;
+    headPivot.add(pacifierMouth);
+    giantBottle = new THREE.Group();
+    const bc = document.createElement('canvas'); bc.width = 256; bc.height = 256;
+    const bx = bc.getContext('2d');
+    bx.fillStyle = 'rgba(219, 234, 254, 0.35)'; bx.fillRect(0, 0, 256, 256);
+    bx.fillStyle = '#ffffff'; bx.fillRect(0, 68, 256, 188);
+    bx.fillStyle = '#1e3a8a'; bx.font = '900 22px sans-serif';
+    for (let t = 0; t < 5; t++) {
+      const ty = 48 + t * 40;
+      bx.fillRect(28, ty, 52, 7); bx.fillRect(176, ty, 52, 7);
+      bx.fillText((8 - t * 2) + 'oz', 90, ty + 10);
+    }
+    const bTex = new THREE.CanvasTexture(bc); bTex.encoding = THREE.sRGBEncoding;
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.85, 20), new THREE.MeshStandardMaterial({ map: bTex, transparent: true, opacity: 0.94, roughness: 0.18 }));
+    const milkCore = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 1.32, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    milkCore.position.y = -0.22;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.30, 18), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5, roughness: 0.25 }));
+    collar.position.y = 1.04;
+    const capRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.06, 8, 20), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+    capRing.rotation.x = Math.PI / 2; capRing.position.y = 1.18;
+    const nipBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.30, 0.28, 16), new THREE.MeshStandardMaterial({ color: 0xfde68a, transparent: true, opacity: 0.92 }));
+    nipBase.position.y = 1.30;
+    const nipTip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfde68a, transparent: true, opacity: 0.94 }));
+    nipTip.scale.set(1.0, 1.35, 1.0); nipTip.position.y = 1.50;
+    giantBottle.add(glass, milkCore, collar, capRing, nipBase, nipTip);
+    giantBottle.userData = { glass, milkCore, collar, capRing };
+    giantBottle.position.set(0, -1.05, 0.16);
+    giantBottle.rotation.x = Math.PI;
+    giantBottle.visible = false;
+    armR.hand.add(giantBottle);
   }
 
   if (charKey === 'boofy2x') {
@@ -2600,7 +2728,8 @@ function createFighterRig(charKey, targetScene=scene, includeShadowBlob=false) {
     misfireFlame, lariatFlameL, lariatFlameR, revengeGlow,
     docSword, openTome, notesAppProp, gamingChair, camFlashMesh, sweaterArmorShell,
     takeoutCannon, bellyArmorPlate, earbudPropeller,
-    shieldGroup, fsAura, auraRingA, auraRingB, auraRingC, auraShell, contactShadow
+    shieldGroup, fsAura, auraRingA, auraRingB, auraRingC, auraShell, contactShadow,
+    torsoMesh, shirtlessGroup, bicepL, bicepR, pacifierHand, pacifierMouth, giantBottle, babyFlameGroup
   };
 }
 
@@ -3765,9 +3894,17 @@ MINI_HEART_GEO.center();
 
 const vfxList = [];
 function spawnSlashArc(x, y, dir, color, radius=0.95, rotZ=0, tiltX=0, life=9) {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.08, 6, 16, Math.PI * 0.88), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }));
-  mesh.position.set(x, y, 0.38); mesh.rotation.z = rotZ; mesh.rotation.x = tiltX; mesh.scale.x = dir;
-  scene.add(mesh); vfxList.push({ mesh, life, maxLife: life, type: 'slash', spin: dir * 0.09 });
+  // SLASH_ARC_CENTERED_MIRRORED
+  const arcSpan = Math.PI * 0.88;
+  const grp = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.085, 6, 18, arcSpan), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }));
+  mesh.rotation.z = rotZ - arcSpan * 0.5;
+  mesh.rotation.x = tiltX;
+  grp.add(mesh);
+  grp.position.set(x, y, 0.38);
+  grp.scale.x = dir;
+  scene.add(grp);
+  vfxList.push({ mesh: grp, spinTarget: mesh, life, maxLife: life, type: 'slash', spin: 0.045 });
 }
 function spawnMiniHeartBurst(x, y, count=5) {
   for (let i = 0; i < count; i++) {
@@ -3895,14 +4032,288 @@ function spawnShockRing(x, y, color=0xffffff, scaleSpeed=0.14, life=12) {
   ring.position.set(x, y, 0.45); scene.add(ring);
   vfxList.push({ mesh: ring, life, maxLife: life, type: 'ring', scaleSpeed });
 }
+const protoConfig = {
+  johan:    { proto: 2, particles: 0.7, glow: 0.8, motion: 0.7 },
+  ametikin: { proto: 3, particles: 1.2, glow: 1.2, motion: 1.1, flash: 1.1 },
+  hideki:   { proto: 3, particles: 1.6, glow: 1.4, motion: 1.2, flash: 0.8 },
+  josh:     { proto: 1, duration: 8, bottleSize: 1.9, ringCount: 7, particles: 1.1, lighting: 0.55, glow: 0.8, motion: 0.4, jab1Pitch: -19, jab2Pitch: 14, jabSweep: 170, jab3Start: 145, jab3End: -28, dairArc: 0.6 }
+};
+let dbgActiveTab = 'all';
+let savedStageLight = null;
+
+function captureStageLighting() {
+  savedStageLight = {
+    bg: scene.background ? scene.background.getHex() : 0x040516,
+    hi: hemiLight.intensity, hc: hemiLight.color.getHex(), hg: hemiLight.groundColor.getHex(),
+    ki: keyLight.intensity, kc: keyLight.color.getHex(),
+    fi: fillLight.intensity, fc: fillLight.color.getHex(),
+    ri: rimLight.intensity, rc: rimLight.color.getHex()
+  };
+}
+function restoreStageLighting() {
+  if (!savedStageLight) return;
+  if (scene.background) scene.background.setHex(savedStageLight.bg);
+  hemiLight.intensity = savedStageLight.hi; hemiLight.color.setHex(savedStageLight.hc); hemiLight.groundColor.setHex(savedStageLight.hg);
+  keyLight.intensity = savedStageLight.ki; keyLight.color.setHex(savedStageLight.kc);
+  fillLight.intensity = savedStageLight.fi; fillLight.color.setHex(savedStageLight.fc);
+  rimLight.intensity = savedStageLight.ri; rimLight.color.setHex(savedStageLight.rc);
+}
+function updateBabyStageLighting() {
+  if (!savedStageLight) return;
+  const anyBaby = state.fighters.some(f => f.babyTimer > 0 && f.state !== 'dead');
+  if (anyBaby) {
+    const d = Math.max(0.08, Math.min(0.95, protoConfig.josh.lighting));
+    hemiLight.intensity = lerp(hemiLight.intensity, savedStageLight.hi * d, 0.12);
+    keyLight.intensity = lerp(keyLight.intensity, savedStageLight.ki * d * 0.72, 0.12);
+    fillLight.intensity = lerp(fillLight.intensity, Math.max(savedStageLight.fi, 0.72), 0.12);
+    fillLight.color.lerp(new THREE.Color(0x38bdf8), 0.12);
+    rimLight.intensity = lerp(rimLight.intensity, 0.85, 0.12);
+    rimLight.color.lerp(new THREE.Color(0x2563eb), 0.12);
+    if (scene.background) scene.background.lerp(new THREE.Color(0x04091e), 0.10);
+  } else {
+    hemiLight.intensity = lerp(hemiLight.intensity, savedStageLight.hi, 0.08);
+    keyLight.intensity = lerp(keyLight.intensity, savedStageLight.ki, 0.08);
+    fillLight.intensity = lerp(fillLight.intensity, savedStageLight.fi, 0.08);
+    fillLight.color.lerp(new THREE.Color(savedStageLight.fc), 0.08);
+    rimLight.intensity = lerp(rimLight.intensity, savedStageLight.ri, 0.08);
+    rimLight.color.lerp(new THREE.Color(savedStageLight.rc), 0.08);
+    if (scene.background) scene.background.lerp(new THREE.Color(savedStageLight.bg), 0.08);
+  }
+}
+
+function makeComicTextTexture(text, fillCol='#ffffff', strokeCol='#000000', glowCol='#ec4899') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+  const x = c.getContext('2d');
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = 'italic 900 108px sans-serif';
+  x.shadowColor = glowCol; x.shadowBlur = 24;
+  x.lineWidth = 22; x.strokeStyle = strokeCol; x.lineJoin = 'round';
+  x.strokeText(text, 256, 98);
+  x.fillStyle = fillCol; x.fillText(text, 256, 98);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function spawnTextPopupSprite(text, x, y, vx, vy, scale, fillCol, strokeCol, glowCol, life=28) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeComicTextTexture(text, fillCol, strokeCol, glowCol), transparent: true, opacity: 1, depthWrite: false }));
+  sp.position.set(x, y, 0.65); sp.scale.set(scale * 2.4, scale * 0.9, 1);
+  scene.add(sp);
+  vfxList.push({ mesh: sp, life, maxLife: life, type: 'textPopup', vx, vy, grow: 0.015 });
+}
+function spawnJohanSideBTrail(x, y, dir, mf) {
+  const c = protoConfig.johan;
+  const g = c.glow, p = c.particles, proto = c.proto;
+  if (mf === 5 || (proto >= 2 && mf === 9) || (proto === 3 && mf === 13)) {
+    const rad = (proto === 1 ? 0.95 : (proto === 2 ? 1.25 : 1.55)) * g;
+    const blueArc = new THREE.Mesh(new THREE.TorusGeometry(rad, (proto===3?0.20:0.14) * g, 8, 22, Math.PI * 1.15), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: Math.min(1, 0.85 * g) }));
+    blueArc.position.set(x + dir * 0.3, y + 0.95, 0.42); blueArc.rotation.z = -Math.PI * 0.52; blueArc.scale.x = dir;
+    scene.add(blueArc); vfxList.push({ mesh: blueArc, life: 10, maxLife: 10, type: 'slash', spin: dir * 0.06 * c.motion });
+    if (proto >= 2) {
+      const pinkArc = new THREE.Mesh(new THREE.TorusGeometry(rad * 1.09, 0.08 * g, 6, 20, Math.PI * 0.95), new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.9 }));
+      pinkArc.position.set(x + dir * 0.25, y + 0.95, 0.46); pinkArc.rotation.z = -Math.PI * 0.40; pinkArc.scale.x = dir;
+      scene.add(pinkArc); vfxList.push({ mesh: pinkArc, life: 11, maxLife: 11, type: 'slash', spin: dir * 0.09 * c.motion });
+    }
+    if (proto === 3) {
+      const whiteArc = new THREE.Mesh(new THREE.TorusGeometry(rad * 0.88, 0.09 * g, 6, 18, Math.PI * 1.0), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.95 }));
+      whiteArc.position.set(x + dir * 0.38, y + 0.95, 0.48); whiteArc.rotation.z = -Math.PI * 0.55; whiteArc.scale.x = dir;
+      scene.add(whiteArc); vfxList.push({ mesh: whiteArc, life: 9, maxLife: 9, type: 'slash', spin: dir * 0.12 * c.motion });
+    }
+  }
+  const cnt = Math.max(1, Math.round((proto === 1 ? 2 : (proto === 2 ? 4 : 6)) * p));
+  for (let i = 0; i < cnt; i++) {
+    const sp = new THREE.Mesh(new THREE.OctahedronGeometry((0.06 + Math.random()*0.07) * g, 0), new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xf472b6 : (i % 2 === 0 ? 0x38bdf8 : 0xe0f2fe), transparent: true, opacity: 0.95 }));
+    sp.position.set(x - dir * (0.2 + Math.random()*0.5), y + 0.6 + Math.random()*0.9, 0.25 + (Math.random()-0.5)*0.3);
+    scene.add(sp);
+    vfxList.push({ mesh: sp, life: 12 + Math.floor(Math.random()*8), maxLife: 20, type: 'spark', vx: -dir * (0.06 + Math.random()*0.12) * c.motion, vy: (Math.random()-0.5)*0.08, vz: 0 });
+  }
+}
+function spawnJohanUpBSpiral(x, y, mf) {
+  const c = protoConfig.johan;
+  const g = c.glow, p = c.particles, m = c.motion, proto = c.proto;
+  const ringCnt = proto === 1 ? 1 : (proto === 2 ? 2 : 3);
+  for (let r = 0; r < ringCnt; r++) {
+    const ang = mf * 0.65 * m + (r * Math.PI * 2) / ringCnt;
+    const rad = (0.58 + r * 0.18) * g;
+    const ribbon = new THREE.Mesh(new THREE.TorusGeometry(rad, (0.04 + (r===0?0.025:0)) * g, 6, 18, Math.PI * 1.15), new THREE.MeshBasicMaterial({ color: r === 0 ? 0xe0f2fe : (r === 1 ? 0x38bdf8 : 0x7dd3fc), transparent: true, opacity: 0.88 }));
+    ribbon.rotation.x = Math.PI / 2 - 0.28;
+    ribbon.rotation.z = ang;
+    ribbon.position.set(x, y + 0.85, 0.2);
+    scene.add(ribbon);
+    vfxList.push({ mesh: ribbon, life: 11, maxLife: 11, type: 'slash', spin: 0.24 * m });
+  }
+  const flCnt = Math.max(1, Math.round((proto === 1 ? 2 : (proto === 2 ? 4 : 6)) * p));
+  for (let i = 0; i < flCnt; i++) {
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.10 * g, 0.36 * g, 6), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38bdf8 : 0x2563eb, transparent: true, opacity: 0.92 }));
+    fl.position.set(x + (Math.random()-0.5)*0.75, y + 1.15 + (Math.random()-0.5)*0.6, 0.3);
+    fl.rotation.z = Math.PI + (Math.random()-0.5)*0.5;
+    scene.add(fl);
+    vfxList.push({ mesh: fl, life: 10, maxLife: 10, type: 'spark', vx: (Math.random()-0.5)*0.07 * m, vy: -0.05 - Math.random()*0.07, vz: 0 });
+  }
+}
+function spawnShirtRipScraps(x, y, count, glow) {
+  for (let i = 0; i < count; i++) {
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry((0.20 + Math.random()*0.18) * glow, (0.14 + Math.random()*0.14) * glow), new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0x334155 : 0x1e293b, side: THREE.DoubleSide, transparent: true, opacity: 1 }));
+    const a = (i / count) * Math.PI * 2 + Math.random()*0.4;
+    const sp = 0.14 + Math.random() * 0.24;
+    sh.position.set(x, y + 1.1, 0.35); scene.add(sh);
+    vfxList.push({ mesh: sh, life: 28 + Math.floor(Math.random()*14), maxLife: 42, type: 'cloth', vx: Math.cos(a)*sp, vy: Math.sin(a)*sp + 0.10, vz: (Math.random()-0.5)*0.12, gravity: -0.010, rx: 0.18, ry: 0.22, rz: 0.24 });
+  }
+}
+function spawnYellowFlashDome(x, y, radius, flashAmt, proto) {
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.95, 22, 16), new THREE.MeshBasicMaterial({ color: proto === 3 ? 0xffffff : 0xfef08a, transparent: true, opacity: Math.min(1, 0.88 * flashAmt) }));
+  dome.position.set(x, y, 0.25); scene.add(dome);
+  vfxList.push({ mesh: dome, life: 16, maxLife: 16, type: 'ring', scaleSpeed: radius * 0.082 });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.78, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.96 }));
+  ring.position.set(x, y, 0.4); scene.add(ring);
+  vfxList.push({ mesh: ring, life: 20, maxLife: 20, type: 'ring', scaleSpeed: radius * 0.095 });
+  const spCnt = Math.round((proto === 1 ? 14 : (proto === 2 ? 26 : 36)) * protoConfig.hideki.particles);
+  for (let i = 0; i < spCnt; i++) {
+    const a = (i / spCnt) * Math.PI * 2 + Math.random()*0.2;
+    const ray = new THREE.Mesh(new THREE.ConeGeometry(0.11, 1.3 * (proto === 3 ? 1.5 : 1.0), 4), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfef08a : 0xfacc15, transparent: true, opacity: 0.95 }));
+    ray.position.set(x, y, 0.45); ray.rotation.z = a - Math.PI / 2; scene.add(ray);
+    const sp = 0.26 + Math.random() * 0.34;
+    vfxList.push({ mesh: ray, life: 18, maxLife: 18, type: 'spark', vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, vz: 0 });
+  }
+}
+function spawnBlueFlameParticle(x, y, spread, sc) {
+  const fl = new THREE.Mesh(new THREE.ConeGeometry(0.11 * sc, 0.38 * sc, 6), new THREE.MeshBasicMaterial({ color: Math.random() > 0.35 ? 0x38bdf8 : 0x2563eb, transparent: true, opacity: 0.90 }));
+  fl.position.set(x + (Math.random()-0.5)*spread, y + Math.random()*0.55, 0.15 + (Math.random()-0.5)*0.3);
+  scene.add(fl);
+  vfxList.push({ mesh: fl, life: 14, maxLife: 14, type: 'spark', vx: (Math.random()-0.5)*0.03, vy: 0.06 + Math.random()*0.05, vz: 0 });
+}
+
+const ADMIN_DEBUG_ENABLED = false;
+function toggleAdminDebug() {
+  if (!ADMIN_DEBUG_ENABLED) return;
+  initAudio();
+  const p = document.getElementById('adminDebugPanel');
+  p.classList.toggle('hidden');
+  if (!p.classList.contains('hidden')) renderAdminDebugUI();
+}
+function adminSetTab(t) { dbgActiveTab = t; renderAdminDebugUI(); }
+function adminSetProto(key, num) { protoConfig[key].proto = num; initAudio(); SFX.uiSelect(); renderAdminDebugUI(); }
+function adminSetSlider(key, prop, val) {
+  protoConfig[key][prop] = Number(val);
+  const el = document.getElementById(`dbgVal_${key}_${prop}`);
+  if (el) el.textContent = Number(val).toFixed(2);
+}
+function adminEnsurePlayTarget(charKey) {
+  if (state.screen !== 'play' || state.fighters.length === 0) { alert('Start a match first, then open Debug Menu (F2 / ~) to test live!'); return false; }
+  const p1 = state.fighters[0];
+  if (p1.charKey !== charKey) {
+    scene.remove(p1.rig.root);
+    if (p1.rig.contactShadow) scene.remove(p1.rig.contactShadow);
+    const x = p1.x, y = p1.y, fc = p1.facing;
+    const np = createFighter(0, charKey, x, fc, false);
+    np.x = x; np.y = Math.max(0, y); np.grounded = (np.y <= 0.05); np.state = 'idle'; np.facing = fc;
+    state.fighters[0] = np;
+  }
+  if (state.fighters.length >= 2) {
+    const p2 = state.fighters[1];
+    p2.state = 'idle'; p2.hitstun = 0; p2.invuln = 0; p2.vx = 0; p2.vy = 0;
+    p2.x = state.fighters[0].x + state.fighters[0].facing * 2.8;
+    p2.y = 0; p2.grounded = true;
+  }
+  state.countdown = 0; state.goTimer = 0; state.winner = null;
+  return true;
+}
+function togglePause() {
+  // PAUSE_LOCKED_FOR_RELEASE
+  if (!ADMIN_DEBUG_ENABLED) return;
+  state.paused = !state.paused;
+  const hb = document.getElementById('btnPauseHUD'), db = document.getElementById('dbgPauseBtn');
+  if (hb) hb.textContent = state.paused ? '▶ Resume (P)' : '⏸ Pause (P)';
+  if (db) db.textContent = state.paused ? '▶ Resume' : '⏸ Pause';
+}
+function stepOneFrame() {
+  if (!ADMIN_DEBUG_ENABLED) return;
+  if (!state.paused) togglePause();
+  state.stepOnce = true;
+}
+function adminResetPositions() {
+  if (state.screen !== 'play' || state.fighters.length === 0) return;
+  state.fighters.forEach((f, i) => {
+    f.x = i === 0 ? -1.4 : 1.4 + (i - 1) * 1.4; f.y = 0; f.vx = 0; f.vy = 0;
+    f.facing = i === 0 ? 1 : -1; f.state = 'idle'; f.move = null;
+    f.damage = 0; f.hitstun = 0; f.invuln = 0; f.superArmor = false; f.babyTimer = 0;
+    if (f.rig.torsoMesh) f.rig.torsoMesh.visible = true;
+    if (f.rig.shirtlessGroup) f.rig.shirtlessGroup.visible = false;
+    if (f.rig.pacifierMouth) f.rig.pacifierMouth.visible = false;
+    if (f.rig.giantBottle) f.rig.giantBottle.visible = false;
+    if (f.rig.babyFlameGroup) f.rig.babyFlameGroup.visible = false;
+  });
+  restoreStageLighting();
+}
+function adminTestJohan(mv) {
+  if (!adminEnsurePlayTarget('1800johan')) return;
+  const f = state.fighters[0]; f.x = -1.8; f.y = 0; f.grounded = true; f.facing = 1; f.vx = 0; f.vy = 0; f.airSideBUsed = false;
+  startMove(f, mv, 1);
+}
+function adminTestUltimate(charKey) {
+  if (!adminEnsurePlayTarget(charKey)) return;
+  const f = state.fighters[0]; f.x = -1.5; f.y = 0; f.grounded = true; f.facing = 1; f.vx = 0; f.vy = 0;
+  f.hasFinalSmash = true;
+  startMove(f, 'fs_startup', 1);
+}
+function adminCopyConfig() {
+  const txt = JSON.stringify(protoConfig, null, 2);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+  const b = document.getElementById('dbgCopyBtn');
+  if (b) { b.textContent = '✓ Copied!'; setTimeout(() => { b.textContent = '📋 Copy JSON'; }, 1400); }
+}
+function renderAdminDebugUI() {
+  const tabsEl = document.getElementById('dbgTabs');
+  const bodyEl = document.getElementById('dbgBody');
+  if (!tabsEl || !bodyEl) return;
+  const tabs = [['all','All 4'],['johan','Johan'],['ametikin','Ametikin'],['hideki','Hideki'],['josh','Josh']];
+  tabsEl.innerHTML = tabs.map(([k, lbl]) => `<button class="m-btn ${dbgActiveTab===k?'active':''}" onclick="adminSetTab('${k}')">${lbl}</button>`).join('');
+  const mkSl = (key, prop, lbl, min, max, step) => {
+    const v = protoConfig[key][prop];
+    return `<div class="dbg-sl-row"><span class="lbl">${lbl}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" oninput="adminSetSlider('${key}','${prop}',this.value)" /><span class="val" id="dbgVal_${key}_${prop}">${Number(v).toFixed(2)}</span></div>`;
+  };
+  const mkProtos = (key, names) => `<div class="dbg-proto-row">${[1,2,3].map(n => `<button class="m-btn ${protoConfig[key].proto===n?'active':''}" style="flex:1;" onclick="adminSetProto('${key}',${n})">P${n}: ${names[n-1]}</button>`).join('')}</div>`;
+  let html = '';
+  if (dbgActiveTab === 'all' || dbgActiveTab === 'johan') {
+    html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#f87171;">1800Johan (Side-B / Up-B)</span></div>
+      ${mkProtos('johan', ['Clean','Flame','Ultra'])}
+      ${mkSl('johan','particles','Particles',0.2,3.0,0.1)}${mkSl('johan','glow','Glow/Size',0.4,2.2,0.1)}${mkSl('johan','motion','Spin/Spd',0.4,2.5,0.1)}
+      <div class="dbg-test-row"><button class="m-btn active" onclick="adminTestJohan('sb')">▶ Test Side-B</button><button class="m-btn active" style="background:#0284c7;" onclick="adminTestJohan('ub')">▶ Test Up-B</button></div></div>`;
+  }
+  if (dbgActiveTab === 'all' || dbgActiveTab === 'ametikin') {
+    html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#fb7185;">ametikin (Dog → MOMMY)</span></div>
+      ${mkProtos('ametikin', ['Neon','Comic','Zoom'])}
+      ${mkSl('ametikin','particles','Particles',0.2,3.0,0.1)}${mkSl('ametikin','glow','Text Glow',0.5,2.2,0.1)}${mkSl('ametikin','motion','Orbit Spd',0.5,2.2,0.1)}${mkSl('ametikin','flash','Flash/Shake',0.2,2.4,0.1)}
+      <div class="dbg-test-row"><button class="m-btn active" onclick="adminTestUltimate('ametikin')">▶ Fire Ultimate</button></div></div>`;
+  }
+  if (dbgActiveTab === 'all' || dbgActiveTab === 'hideki') {
+    html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#facc15;">hidekidocs (Shirt-Rip Flex)</span></div>
+      ${mkProtos('hideki', ['Clean','Anime','SunGod'])}
+      ${mkSl('hideki','particles','Scraps',0.3,3.0,0.1)}${mkSl('hideki','glow','Muscle/Glow',0.5,2.2,0.1)}${mkSl('hideki','flash','YellowFlash',0.3,2.5,0.1)}${mkSl('hideki','motion','Spin/Pump',0.5,2.2,0.1)}
+      <div class="dbg-test-row"><button class="m-btn active" style="background:#ca8a04;" onclick="adminTestUltimate('hidekidocs')">▶ Fire Ultimate</button></div></div>`;
+  }
+  if (dbgActiveTab === 'all' || dbgActiveTab === 'josh') {
+    html += `<div class="dbg-sec"><div class="dbg-sec-title"><span style="color:#38bdf8;">joshtwoh (Baby + Bottle)</span></div>
+      ${mkProtos('josh', ['Cute','Ghost','Titan'])}
+      ${mkSl('josh','duration','Seconds',3,20,1)}${mkSl('josh','bottleSize','Bottle Size',0.6,2.6,0.05)}${mkSl('josh','ringCount','Ring Flames',0,24,1)}${mkSl('josh','particles','Trail Flames',0.0,3.0,0.1)}${mkSl('josh','lighting','Map Light',0.05,1.0,0.05)}${mkSl('josh','glow','Flame/Glow',0.5,2.5,0.1)}${mkSl('josh','motion','Orbit/Flick',0.4,2.6,0.1)}
+      <div style="font-size:9.5px;font-weight:900;color:#7dd3fc;margin:5px 0 2px;border-top:1px solid #334155;padding-top:4px;">BOTTLE ANGLES (0°=flat, 90°=up, -30°=into ground)</div>
+      ${mkSl('josh','jab1Pitch','Jab1 Deg',-25,60,1)}${mkSl('josh','jab2Pitch','Jab2 Deg',-25,60,1)}${mkSl('josh','jabSweep','Jab Sweep°',50,170,5)}${mkSl('josh','jab3Start','Jab3 Str°',35,145,1)}${mkSl('josh','jab3End','Jab3 End°',-55,25,1)}${mkSl('josh','dairArc','Dair Arc',0.45,1.0,0.05)}
+      <div class="dbg-test-row"><button class="m-btn active" style="background:#0ea5e9;" onclick="adminTestUltimate('joshtwoh')">▶ Baby Mode</button><button class="m-btn" onclick="if(state.fighters[0]){state.fighters[0].babyTimer=0;state.fighters[0].invuln=0;state.fighters[0].superArmor=false;restoreStageLighting();}">End Baby</button></div></div>`;
+  }
+  bodyEl.innerHTML = html;
+}
+
 function updateVFX() {
   for (let i = vfxList.length - 1; i >= 0; i--) {
     const v = vfxList[i]; v.life--; const alpha = Math.max(0, v.life / v.maxLife);
-    if (v.mesh.material) v.mesh.material.opacity = v.type === 'heartParticle' ? Math.min(1, alpha * 2.2) : alpha;
+    if (v.mesh.material) v.mesh.material.opacity = (v.type === 'heartParticle' || v.type === 'textPopup') ? Math.min(1, alpha * 2.2) : alpha;
     if (v.type === 'koBeam') { v.mesh.scale.x = 1 + (1 - alpha) * 0.9; v.mesh.scale.z = 1 + (1 - alpha) * 0.9; v.mesh.children.forEach(c => { c.material.opacity = alpha * 0.85; }); }
     else if (v.type === 'ring') v.mesh.scale.addScalar(v.scaleSpeed);
-    else if (v.type === 'slash') { v.mesh.rotation.z += v.spin; v.mesh.scale.multiplyScalar(1.03); }
+    else if (v.type === 'slash') {
+      if (v.mesh.children && v.mesh.children.length > 0 && v.mesh.children[0].material) v.mesh.children[0].material.opacity = alpha * 0.92;
+      (v.spinTarget || v.mesh).rotation.z += v.spin;
+      v.mesh.scale.multiplyScalar(1.025);
+    }
     else if (v.type === 'spark') { v.mesh.position.x += v.vx; v.mesh.position.y += v.vy; v.mesh.position.z += v.vz; v.mesh.rotation.z += 0.2; }
+    else if (v.type === 'textPopup') { v.mesh.position.x += v.vx; v.mesh.position.y += v.vy; v.mesh.scale.multiplyScalar(1 + (v.grow || 0)); }
+    else if (v.type === 'cloth') { v.vy += v.gravity; v.mesh.position.x += v.vx; v.mesh.position.y += v.vy; v.mesh.position.z += v.vz; v.mesh.rotation.x += v.rx; v.mesh.rotation.y += v.ry; v.mesh.rotation.z += v.rz; }
     else if (v.type === 'heartParticle') {
       v.vy += v.gravity; v.vx *= v.drag; v.vz *= v.drag;
       v.mesh.position.x += v.vx; v.mesh.position.y += v.vy; v.mesh.position.z += v.vz;
@@ -4400,36 +4811,20 @@ function buildCutsceneProps(f, opps) {
       csGroup.add(routerGroup, plug, momHand); actors.push(plug, led, momHand);
       extra = { cx, cy };
     } else if (ck === 'hidekidocs') {
-      const vcCard = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.1), new THREE.MeshBasicMaterial({ map: makeUmingleCamTexture('LOVE ISLAND VC', 'E-DATE HIJACKED!', '#3b82f6'), transparent: true, opacity: 0.85 }));
-      vcCard.position.set(cx, cy + 1.2, -0.5); csGroup.add(vcCard); actors.push(vcCard);
-      for (let i = 0; i < 10; i++) {
-        const a = (i/10)*Math.PI*2;
-        const b = new THREE.Group();
-        const sph = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12), new THREE.MeshStandardMaterial({ color: i%2===0?0xef4444:0x3b82f6, emissive: 0x991b1b, roughness: 0.2 }));
-        const str = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); str.position.y = -0.8;
-        b.add(sph, str); b.position.set(cx + Math.cos(a)*2.0, cy + 1.0 + Math.sin(a)*1.4, 0.3);
-        csGroup.add(b); actors.push(b);
-      }
-      extra = { cx, cy };
+      cx = f.x; cy = f.y;
+      const blastRing = new THREE.Mesh(new THREE.RingGeometry(4.42, 4.72, 40), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
+      blastRing.rotation.x = -Math.PI / 2; blastRing.position.set(f.x, f.y + 0.08, 0);
+      csGroup.add(blastRing); actors.push(blastRing);
+      extra = { cx, cy, blastRing, radius: 4.6, flashed: false, ripped: false };
     } else if (ck === 'ametikin') {
-      const dcFrame = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.2), new THREE.MeshBasicMaterial({ map: makeUmingleCamTexture('DISCORD VC', 'MIC SPAM 200dB', '#ef4444'), transparent: true, opacity: 0.85 }));
-      dcFrame.position.set(cx, cy + 1.15, -0.45); csGroup.add(dcFrame); actors.push(dcFrame);
-      for (let i = 0; i < 3; i++) {
-        const fan = new THREE.Mesh(new THREE.TorusGeometry(1.1 + i*0.45, 0.10, 8, 24), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-        fan.position.set(cx, cy + 1.0, 0.2 + i*0.1);
-        csGroup.add(fan); actors.push(fan);
-      }
-      extra = { cx, cy };
+      const originX = f.x, startDir = f.facing;
+      extra = { cx, cy, originX, startDir, mommyFired: false, mommyX: originX, mommyHitSet: new Set() };
     } else if (ck === 'joshtwoh') {
-      const camFrame = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2), new THREE.MeshBasicMaterial({ map: makeUmingleCamTexture('LOCKED', 'FLASHBANG!!', '#38bdf8'), transparent: true, opacity: 0.78 }));
-      camFrame.position.set(cx, cy + 1.1, -0.3);
-      csGroup.add(camFrame); actors.push(camFrame);
-      for (let i=0; i<8; i++) {
-        const bell = createProjectileMesh('bell');
-        const a = (i/8)*Math.PI*2; bell.position.set(cx + Math.cos(a)*3.0, cy + 1.0 + Math.sin(a)*2.2, 0.4);
-        csGroup.add(bell); actors.push(bell);
-      }
-      extra = { cx, cy };
+      cx = f.x; cy = f.y;
+      const babyRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.06, 8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
+      babyRing.rotation.x = Math.PI / 2; babyRing.position.set(f.x, f.y + 0.12, 0);
+      csGroup.add(babyRing); actors.push(babyRing);
+      extra = { cx, cy, babyRing, transformed: false };
     } else {
       for (let i = -4; i <= 4; i++) {
         const rock = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.3, 6), new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x047857 }));
@@ -4442,13 +4837,19 @@ function buildCutsceneProps(f, opps) {
 }
 
 function triggerFinalSmashWithTargets(f, opps) {
-  if (!opps || opps.length === 0) return;
+  const isSelfFS = (f.charKey === 'hidekidocs' || f.charKey === 'joshtwoh');
+  if (!isSelfFS && (!opps || opps.length === 0)) return;
   const isNater = f.charKey === 'nater4l';
-  const totalDur = isNater ? 128 : 108;
-  f.invuln = isNater ? 155 : 135;
+  const totalDur = isNater ? 128 : (f.charKey === 'ametikin' ? 148 : (f.charKey === 'hidekidocs' ? 112 : (f.charKey === 'joshtwoh' ? 86 : 108)));
+  f.invuln = totalDur + 26;
   SFX.finalSmashActivate();
-  state.hitstop = 6;
-  state.impactFrameTimer = 6; state.impactKill = true; state.shake = 0.50;
+  if (f.charKey !== 'joshtwoh') {
+    state.hitstop = 5;
+    state.impactFrameTimer = 5; state.impactKill = (f.charKey !== 'hidekidocs'); state.shake = 0.42;
+  } else {
+    state.hitstop = 2; state.shake = 0.14;
+    spawnShockRing(f.x, f.y + 1.0, 0x38bdf8, 0.24, 14);
+  }
   const proj = new THREE.Vector3(f.x, f.y + 1.0, 0).project(camera);
   state.impactScreenPos = { x: (proj.x*0.5+0.5), y: (-proj.y*0.5+0.5) };
 
@@ -4458,6 +4859,7 @@ function triggerFinalSmashWithTargets(f, opps) {
 
   const { csGroup, actors, extra, cx, cy } = buildCutsceneProps(f, opps);
   state.finalSmashCutscene = { owner: f, charKey: f.charKey, timer: totalDur, totalDur, group: csGroup, actors, opps, cx, cy, extra, exploded: false };
+  f.superArmor = false; // FS_ARMOR_CLEAR
   f.state = 'attack'; f.move = 'finalsmash'; f.moveFrame = 0;
 }
 
@@ -4630,6 +5032,173 @@ function updateFinalSmashCutscene() {
     return;
   }
 
+  // V2_AMETIKIN_HIDEKI_JOSH_FIXED
+  if (ck === 'ametikin') {
+    const cfg = protoConfig.ametikin, ex = cs.extra;
+    const startSide = (ex.originX <= cs.cx) ? -1 : 1;
+    const rx = cfg.proto === 3 ? 2.05 : 2.55;
+    const rz = cfg.proto === 3 ? 1.25 : 1.55;
+    const loops = cfg.proto === 1 ? 1 : 2;
+    if (age < 76) {
+      opps.forEach(o => { if (o.state !== 'dead') { o.x = cs.cx; o.y = cs.cy; o.vx = 0; o.vy = 0; o.hitstun = 35; } });
+      const startAng = startSide < 0 ? Math.PI : 0;
+      const dirSign = startSide < 0 ? 1 : -1;
+      const ang = startAng + dirSign * (age / 76) * Math.PI * 2 * loops;
+      f.x = cs.cx + Math.cos(ang) * rx;
+      f.rig.root.position.z = Math.sin(ang) * rz;
+      f.y = cs.cy;
+      const velX = -dirSign * Math.sin(ang);
+      f.facing = velX >= 0 ? 1 : -1;
+      const step = cfg.proto === 1 ? 18 : (cfg.proto === 2 ? 9 : 11);
+      if (age % Math.max(5, Math.round(step / Math.max(0.5, cfg.particles))) === 0) {
+        SFX.bark();
+        if (cfg.proto === 1) {
+          spawnTextPopupSprite('BARK!', f.x, f.y + 1.45, 0, 0.05, 0.50 * cfg.glow, '#fbcfe8', '#000000', '#ec4899', 22);
+        } else if (cfg.proto === 2) {
+          const words = ['WOOF!', 'BARK!', 'ARF!'];
+          const w = words[Math.floor(age / step) % words.length];
+          spawnTextPopupSprite(w, f.x + (Math.random()-0.5)*0.6, f.y + 1.35 + Math.random()*0.4, (Math.random()-0.5)*0.08, 0.07, 0.65 * cfg.glow, '#fef08a', '#000000', '#ef4444', 24);
+          spawnShockRing(f.x, f.y + 0.15, 0xf8fafc, 0.11, 10);
+        } else {
+          spawnTextPopupSprite('WOOF!', f.x, f.y + 1.5, 0, 0.06, 0.58 * cfg.glow, '#ff66a3', '#000000', '#f43f5e', 22);
+          spawnMiniHeartBurst(f.x, f.y + 1.25, Math.max(2, Math.round(3 * cfg.particles)));
+        }
+      }
+    } else {
+      f.rig.root.position.z = 0;
+      f.x = cs.cx + startSide * 2.65;
+      f.y = cs.cy;
+      f.facing = -startSide;
+      if (age >= 84 && !ex.mommyFired) {
+        ex.mommyFired = true; ex.mommyX = f.x + f.facing * 0.65;
+        SFX.mommyShout();
+        state.shake = Math.max(state.shake, 0.42 * cfg.flash);
+        const mScale = (cfg.proto === 1 ? 0.98 : (cfg.proto === 2 ? 1.28 : 1.55)) * cfg.glow;
+        const mFill = cfg.proto === 1 ? '#fbcfe8' : (cfg.proto === 2 ? '#fef08a' : '#ff4081');
+        const mGlow = cfg.proto === 1 ? '#ec4899' : (cfg.proto === 2 ? '#ef4444' : '#f43f5e');
+        spawnTextPopupSprite('MOMMY', ex.mommyX, f.y + 1.18, f.facing * 0.29, 0, mScale, mFill, '#000000', mGlow, 56);
+        if (cfg.proto === 2) { spawnShockRing(ex.mommyX, f.y + 1.15, 0xfef08a, 0.26, 14); spawnShockRing(ex.mommyX, f.y + 1.15, 0xec4899, 0.34, 16); }
+        if (cfg.proto === 3) { spawnMiniHeartBurst(ex.mommyX, f.y + 1.18, 12); spawnShockRing(ex.mommyX, f.y + 1.15, 0xff1e6e, 0.30, 16); }
+      }
+      if (ex.mommyFired && age <= 116) {
+        ex.mommyX += f.facing * 0.29;
+        const maxHitRange = 6.2;
+        if (!(net.connected && net.role === 'client')) {
+          for (const opp of state.fighters) {
+            if (opp.id === f.id || opp.state === 'dead' || ex.mommyHitSet.has(opp.id)) continue;
+            const frontDist = (opp.x - f.x) * f.facing;
+            if (frontDist >= 0 && frontDist <= maxHitRange && Math.abs(opp.x - ex.mommyX) < 1.65 && Math.abs(opp.y - f.y) < 2.5) {
+              ex.mommyHitSet.add(opp.id);
+              state.impactFrameTimer = 6; state.impactKill = true; state.shake = Math.max(state.shake, 0.72 * cfg.flash);
+              if (cfg.proto === 3) spawnHeartExplosion(opp.x, opp.y + 1.0);
+              applyHit(f, opp, { dmg: 32, bkb: 0.44, kbg: 0.0058, angleDeg: 58, forceDir: f.facing, heavy: true, ignoreShield: true, isFinalSmash: true });
+            }
+          }
+        }
+      }
+      for (const v of state.fighters) {
+        if (v.id !== f.id && v.state !== 'dead' && (v.state === 'hitstun' || v.state === 'tumble')) {
+          const prevY = v.y; v.vy += v.stats.gravity * 0.85; v.vx *= 0.985; v.x += v.vx; v.y += v.vy;
+          if (!(net.connected && net.role === 'client')) { checkCollisions(v, false, prevY); checkBlastZones(v); }
+        }
+      }
+    }
+    if (cs.timer <= 0) {
+      scene.remove(cs.group); f.rig.root.position.z = 0; clampOutOfStageAfterCutscene(f);
+      f.state = f.grounded ? 'idle' : 'fall'; f.move = null; f.rig.model.scale.setScalar(f.stats.scale);
+      state.finalSmashCutscene = null;
+    }
+    return;
+  }
+
+  if (ck === 'hidekidocs') {
+    const cfg = protoConfig.hideki, ex = cs.extra;
+    if (ex.blastRing) {
+      ex.blastRing.position.set(f.x, f.y + 0.08, 0);
+      ex.blastRing.rotation.z += 0.05;
+      ex.blastRing.material.opacity = age >= 76 ? Math.max(0, 1 - (age - 76) / 14) : (0.55 + Math.sin(age * 0.35) * 0.25);
+    }
+    if (age >= 20 && !ex.ripped) {
+      ex.ripped = true; SFX.shirtRip();
+      if (f.rig.torsoMesh) f.rig.torsoMesh.visible = false;
+      if (f.rig.shirtlessGroup) f.rig.shirtlessGroup.visible = true;
+      if (f.rig.bicepL) { f.rig.bicepL.visible = true; f.rig.bicepL.scale.set(1.25, 1.4, 1.25); }
+      if (f.rig.bicepR) { f.rig.bicepR.visible = true; f.rig.bicepR.scale.set(1.25, 1.4, 1.25); }
+      if (f.rig.flagBlade) f.rig.flagBlade.visible = false;
+      spawnShirtRipScraps(f.x, f.y, Math.round((cfg.proto === 2 ? 26 : 16) * cfg.particles), cfg.glow);
+    }
+    if (age >= 40 && age < 76) {
+      const pump = 1.25 + Math.abs(Math.sin((age - 40) * 0.26 * cfg.motion)) * (cfg.proto === 2 ? 0.85 : 0.55) * cfg.glow;
+      if (f.rig.bicepL) f.rig.bicepL.scale.set(pump, pump * 1.12, pump);
+      if (f.rig.bicepR) f.rig.bicepR.scale.set(pump, pump * 1.12, pump);
+      if (f.rig.shirtlessGroup) f.rig.shirtlessGroup.scale.set(1 + (pump - 1.2) * 0.28, 1 + (pump - 1.2) * 0.08, 1 + (pump - 1.2) * 0.32);
+      if (age % 5 === 0) spawnShockRing(f.x, f.y + 1.05, 0xfacc15, 0.16 * cfg.glow, 10);
+      if (cfg.proto === 3 && age % 4 === 0) spawnSlashArc(f.x, f.y + 1.0, age % 8 === 0 ? 1 : -1, 0xfef08a, 1.45 * cfg.glow, age * 0.4, 0, 8);
+    }
+    if (age >= 76 && !ex.flashed) {
+      ex.flashed = true; SFX.flexBoom(); SFX.impactKill();
+      state.hitstop = 5; state.shake = Math.max(state.shake, 0.95 * cfg.flash);
+      state.yellowFlashTimer = Math.round(14 * Math.min(1.6, cfg.flash));
+      spawnYellowFlashDome(f.x, f.y + 1.0, ex.radius, cfg.flash, cfg.proto);
+      if (!(net.connected && net.role === 'client')) {
+        for (const opp of state.fighters) {
+          if (opp.id === f.id || opp.state === 'dead') continue;
+          if (Math.hypot(opp.x - f.x, (opp.y + 0.9) - (f.y + 0.9)) <= ex.radius) {
+            applyHit(f, opp, { dmg: 34, bkb: 0.46, kbg: 0.0060, angleDeg: 46, forceDir: opp.x >= f.x ? 1 : -1, heavy: true, ignoreShield: true, isFinalSmash: true });
+          }
+        }
+      }
+    }
+    if (age > 76) {
+      for (const v of state.fighters) {
+        if (v.id !== f.id && v.state !== 'dead' && (v.state === 'hitstun' || v.state === 'tumble')) {
+          const prevY = v.y; v.vy += v.stats.gravity * 0.85; v.vx *= 0.985; v.x += v.vx; v.y += v.vy;
+          if (!(net.connected && net.role === 'client')) { checkCollisions(v, false, prevY); checkBlastZones(v); }
+        }
+      }
+    }
+    if (cs.timer <= 0) {
+      scene.remove(cs.group);
+      if (f.rig.torsoMesh) f.rig.torsoMesh.visible = true;
+      if (f.rig.shirtlessGroup) { f.rig.shirtlessGroup.visible = false; f.rig.shirtlessGroup.scale.setScalar(1); }
+      if (f.rig.bicepL) { f.rig.bicepL.visible = false; f.rig.bicepL.scale.set(1, 1.35, 1); }
+      if (f.rig.bicepR) { f.rig.bicepR.visible = false; f.rig.bicepR.scale.set(1, 1.35, 1); }
+      clampOutOfStageAfterCutscene(f); f.state = f.grounded ? 'idle' : 'fall'; f.move = null;
+      f.rig.model.scale.setScalar(f.stats.scale); state.finalSmashCutscene = null;
+    }
+    return;
+  }
+
+  if (ck === 'joshtwoh') {
+    const cfg = protoConfig.josh, ex = cs.extra;
+    if (ex.babyRing) { ex.babyRing.rotation.z += 0.14; ex.babyRing.scale.setScalar(1 + Math.sin(age * 0.25) * 0.15); }
+    if (age < 38) {
+      if (f.rig.pacifierHand) { f.rig.pacifierHand.visible = true; f.rig.pacifierHand.scale.setScalar(1.18); }
+      if (f.rig.pacifierMouth) f.rig.pacifierMouth.visible = false;
+    } else if (!ex.popped) {
+      ex.popped = true; SFX.pacifierPop();
+      if (f.rig.pacifierHand) f.rig.pacifierHand.visible = false;
+      if (f.rig.pacifierMouth) { f.rig.pacifierMouth.visible = true; f.rig.pacifierMouth.scale.setScalar(0.68); }
+      spawnShockRing(f.x, f.y + 1.45, 0x38bdf8, 0.18, 12);
+    }
+    if (age >= 54 && !ex.transformed) {
+      ex.transformed = true;
+      f.babyTimer = Math.max(60, Math.round(cfg.duration * 60));
+      f.invuln = f.babyTimer + 5;
+      SFX.smashOrbBreak(); spawnShockRing(f.x, f.y + 0.9, 0x38bdf8, 0.36, 18);
+      for (let i = 0; i < Math.round(14 * cfg.particles); i++) spawnBlueFlameParticle(f.x, f.y, 1.1, cfg.glow);
+    }
+    if (ex.transformed) { updateBabyStageLighting(); if (age % 3 === 0) spawnBlueFlameParticle(f.x, f.y, 0.7, cfg.glow); }
+    if (cs.timer <= 0) {
+      scene.remove(cs.group);
+      if (f.rig.pacifierHand) f.rig.pacifierHand.visible = false;
+      f.superArmor = false; // JOSH_CLEANUP_ARMOR_CLEAR
+      clampOutOfStageAfterCutscene(f); f.state = f.grounded ? 'idle' : 'fall'; f.move = null;
+      state.finalSmashCutscene = null;
+    }
+    return;
+  }
+
   if (cs.timer > 16) {
     opps.forEach(o => { if (o.state !== 'dead') { o.vx = 0; o.vy = 0; o.hitstun = 25; } });
   }
@@ -4735,6 +5304,7 @@ function clearDynamicWorld() {
   state.smashOrb = null; state.finalSmashCutscene = null;
   state.stageAnim = null;
   state.impactFrameTimer = 0; state.shake = 0; state.hitstop = 0; state.raidCalloutTimer = 0;
+  restoreStageLighting();
 }
 
 function createFighter(id, charKey, spawnX, facing, isCPU=false) {
@@ -4751,7 +5321,7 @@ function createFighter(id, charKey, spawnX, facing, isCPU=false) {
     state: 'idle', stateTimer: 0, hitstun: 0, shieldHP: 100, respawnTimer: 0,
     move: null, moveFrame: 0, hitSet: new Set(), fsTargets: [],
     comboStep: 0, comboWindow: 0, usedDoubleJumpFlip: false, djFlipTimer: 0,
-    hasFinalSmash: false, rizzGauge: 0, revengeBuff: 0, docAmmo: 8, docReload: 0, superArmor: false
+    hasFinalSmash: false, rizzGauge: 0, revengeBuff: 0, docAmmo: 8, docReload: 0, babyTimer: 0, superArmor: false
   };
 }
 
@@ -4776,6 +5346,7 @@ function startGameCommon() {
   state.countdown = 135; state.goTimer = 0; state.matchEndTimer = 0; state.winner = null;
   state.smashOrbTimer = 240;
   state.stage = build3DStage(gameConfig.stage);
+  captureStageLighting();
 
   const cnt = gameConfig.fighterCount;
   state.fighters = [];
@@ -4921,7 +5492,8 @@ function startMove(f, moveName, dirOverride) {
   f.djFlipTimer = 0;
   if (dirOverride) f.facing = dirOverride;
   if (moveName === 'dash') f.vx = f.facing * (f.stats.runSpeed * 1.45);
-  if (f.charKey === 'hidekidocs' || f.charKey === 'taterbtw') SFX.swordSlash();
+  if (f.charKey === 'joshtwoh' && f.babyTimer > 0 && !['nb','sb','ub','db','fs_startup'].includes(moveName)) SFX.bottleBonk();
+  else if (f.charKey === 'hidekidocs' || f.charKey === 'taterbtw') SFX.swordSlash();
   else SFX.swing();
 }
 
@@ -4945,9 +5517,15 @@ function getMoveData(f) {
     rh: d.rh * (isAir || m==='utilt'||m==='usmash' ? rm : 1.0)
   });
 
-  const arcCol = rizzBuff ? 0xf43f5e : s.hex;
+  const isBottleSwing = (ck === 'joshtwoh' && f.babyTimer > 0 && ['jab1','jab2','jab3','dash','ftilt','utilt','dtilt','fsmash','usmash','dsmash','nair','fair','bair','uair','dair'].includes(m));
+  const bProto = protoConfig.josh.proto;
+  const bSize = protoConfig.josh.bottleSize || 1.45;
+  const bScale = isBottleSwing ? ((bProto === 1 ? 1.45 : (bProto === 2 ? 1.65 : 1.90)) * bSize) : 1.0;
+  const arcCol = isBottleSwing ? 0x38bdf8 : (rizzBuff ? 0xf43f5e : s.hex);
+  const applyBottle = (d) => isBottleSwing ? { ...d, dmg: +(d.dmg * 1.65 + 6).toFixed(1), bkb: d.bkb + 0.08, kbg: d.kbg * 1.48, rw: d.rw * bScale, rh: d.rh * (bScale * 0.72), rx: d.rx * 1.35, heavy: true, arc: { r: (d.arc?d.arc.r:1.0) * (bScale * 0.72), rot: d.arc?d.arc.rot:0, c: 0x38bdf8 } } : d;
 
   if (m === 'jab1') {
+    if (isBottleSwing) return applyBottle({ dur:14, start:2, end:8, dmg:7.5, bkb:0.16, kbg:0.0024, ang:36, rx:0.95, ry:0.85, rw:1.35, rh:1.1, arc:{r:1.1, rot:0.1, c:0x38bdf8} });
     const jStart = ck === '1800johan' ? 1 : (['rizzgum','nater4l','ametikin'].includes(ck) ? 2 : (['ultradan','boofy2x'].includes(ck) ? 5 : 3));
     const jDur = ck === '1800johan' ? 9 : (['rizzgum','nater4l'].includes(ck) ? 11 : 14);
     return { dur:jDur, start:jStart, end:jStart+4, dmg:+(3.2*dm).toFixed(1), bkb:0.08, kbg:0.0010*km, ang:32, rx:0.72, ry:1.00, rw:0.95*rm, rh:0.70, arc:{r:0.65*rm, rot:0.2, c:ck==='hidekidocs'?0x38bdf8:(ck==='taterbtw'?0xf97316:0xffffff)} };
@@ -4962,18 +5540,19 @@ function getMoveData(f) {
     return scaleM({ dur:19, start:jStart, end:jStart+5, dmg:6.2, bkb:0.16, kbg:0.0024, ang:40, rx:0.85, ry:1.05, rw:1.15, rh:0.85, tipper:(ck==='hidekidocs'), arc:{r:0.95*rm, rot:0.1, c:ck==='nater4l'?0xf43f5e:0xfacc15} });
   }
 
-  if (m === 'dash')   return scaleM({ dur:25, start:4,  end:15, dmg:9.0,bkb:0.17, kbg:0.0026, ang:48,  rx:0.72, ry:0.72, rw:1.30, rh:0.95, armor:(ck==='boofy2x'||ck==='1800johan'), arc:{r:0.95*rm, rot:-0.4, c:arcCol} });
-  if (m === 'ftilt')  return scaleM({ dur:20, start:ck==='1800johan'?3:4,  end:10, dmg:8.0,bkb:0.15, kbg:0.0023, ang:36,  rx:0.85, ry:0.95, rw:1.25, rh:0.80, tipper:(ck==='hidekidocs'), armor:(ck==='boofy2x'), arc:{r:0.88*rm, rot:0.0, c:ck==='hidekidocs'||ck==='taterbtw'?arcCol:0xe2e8f0} });
-  if (m === 'utilt')  return scaleM({ dur:21, start:ck==='ametikin'||ck==='1800johan'?3:4,  end:11, dmg:7.0,bkb:0.15, kbg:ck==='ametikin'?0.0014:0.0022, ang:85, rx:0.42, ry:1.45, rw:1.35, rh:1.55, tipper:(ck==='hidekidocs'), arc:{r:1.05*rm, rot:1.4, c:arcCol} });
-  if (m === 'dtilt')  return scaleM({ dur:19, start:ck==='1800johan'||ck==='rizzgum'?2:4,  end:10, dmg:7.0,bkb:0.15, kbg:0.0022, ang:74,  rx:0.85, ry:0.42, rw:1.30, rh:0.70, arc:{r:0.88*rm, rot:-1.1, c:ck==='nater4l'?0xf43f5e:0x93c5fd} });
-  if (m === 'fsmash') return scaleM({ dur:34, start:ck==='1800johan'?9:12, end:18, dmg:15, bkb:0.22, kbg:0.0042, ang:36, rx:0.95, ry:1.00, rw:1.45, rh:1.05, heavy:true, armor:(ck==='boofy2x'||ck==='1800johan'), tipper:(ck==='hidekidocs'), arc:{r:1.15*rm, rot:0.0, c:arcCol} });
-  if (m === 'usmash') return scaleM({ dur:32, start:9,  end:16, dmg:15, bkb:0.21, kbg:0.0040, ang:88, rx:0.15, ry:1.65, rw:1.45, rh:1.45, heavy:true, armor:(ck==='1800johan'), arc:{r:1.20*rm, rot:1.57, c:arcCol} });
-  if (m === 'dsmash') return scaleM({ dur:32, start:8,  end:16, dmg:13, bkb:0.20, kbg:0.0036, ang:30, rx:0.0, ry:0.48, rw:2.35, rh:0.75, heavy:true, armor:(ck==='boofy2x'||ck==='1800johan'), bothSides:true, arc:{r:1.25*rm, rot:-1.5, c:arcCol} });
-  if (m === 'nair')   return scaleM({ dur:24, start:ck==='rizzgum'||ck==='1800johan'?2:4,  end:16, dmg:7.5,bkb:0.14, kbg:0.0020, ang:42,  rx:0.0,  ry:0.92, rw:1.60, rh:1.45, armor:(ck==='boofy2x'), bothSides:true, arc:{r:1.0*rm, rot:0.4, c:ck==='hidekidocs'?0x38bdf8:0xffffff} });
-  if (m === 'fair')   return scaleM({ dur:22, start:5,  end:12, dmg:10, bkb:0.17, kbg:0.0028, ang:ck==='1800johan'?-65:40, rx:0.85, ry:0.92, rw:1.20, rh:0.95, tipper:(ck==='hidekidocs'), arc:{r:0.95*rm, rot:0.1, c:arcCol} });
-  if (m === 'bair')   return scaleM({ dur:22, start:ck==='ametikin'||ck==='nater4l'?4:6,  end:13, dmg:11.5,bkb:0.18, kbg:0.0031, ang:ck==='boofy2x'?-75:145, rx:-0.88,ry:0.92, rw:1.25, rh:0.95, tipper:(ck==='hidekidocs'), arc:{r:0.95*rm, rot:3.14, c:arcCol} });
-  if (m === 'uair')   return scaleM({ dur:21, start:4,  end:11, dmg:8.5,bkb:0.16, kbg:0.0026, ang:82,  rx:0.10, ry:1.65, rw:1.45, rh:1.20, arc:{r:1.05*rm, rot:1.57, c:ck==='nater4l'?0xf43f5e:0x93c5fd} });
-  if (m === 'dair')   return scaleM({ dur:26, start:6,  end:16, dmg:11, bkb:0.17, kbg:0.0030, ang:(ck==='ametikin'||ck==='rizzgum'||ck==='boofy2x')?-80:-68, rx:0.0, ry:0.25, rw:1.15, rh:0.95, arc:{r:0.95*rm, rot:-1.57, c:arcCol} });
+  // FIXED_CENTERED_SLASH_ARCS
+  if (m === 'dash')   return isBottleSwing ? applyBottle({ dur:22, start:4, end:14, dmg:10.0, bkb:0.19, kbg:0.0030, ang:28, rx:1.25, ry:0.86, rw:1.55, rh:0.85, heavy:true, arc:null }) : scaleM({ dur:25, start:4,  end:15, dmg:9.0,bkb:0.17, kbg:0.0026, ang:48,  rx:0.72, ry:0.72, rw:1.30, rh:0.95, armor:(ck==='boofy2x'||ck==='1800johan'), arc:{r:0.95*rm, rot:0.0, c:arcCol} });
+  if (m === 'ftilt')  return applyBottle(scaleM({ dur:20, start:ck==='1800johan'?3:4,  end:10, dmg:8.0,bkb:0.15, kbg:0.0023, ang:36,  rx:0.85, ry:0.95, rw:1.25, rh:0.80, tipper:(ck==='hidekidocs'), armor:(ck==='boofy2x'), arc:{r:0.88*rm, rot:0.0, c:ck==='hidekidocs'||ck==='taterbtw'?arcCol:0xe2e8f0} }));
+  if (m === 'utilt')  return applyBottle(scaleM({ dur:21, start:ck==='ametikin'||ck==='1800johan'?3:4,  end:11, dmg:7.0,bkb:0.15, kbg:ck==='ametikin'?0.0014:0.0022, ang:85, rx:0.20, ry:1.45, rw:1.35, rh:1.55, tipper:(ck==='hidekidocs'), arc:{r:1.05*rm, rot:1.57, c:arcCol} }));
+  if (m === 'dtilt')  return applyBottle(scaleM({ dur:19, start:ck==='1800johan'||ck==='rizzgum'?2:4,  end:10, dmg:7.0,bkb:0.15, kbg:0.0022, ang:74,  rx:0.85, ry:0.42, rw:1.30, rh:0.70, arc:{r:0.88*rm, rot:-0.55, c:ck==='nater4l'?0xf43f5e:0x93c5fd} }));
+  if (m === 'fsmash') return applyBottle(scaleM({ dur:34, start:ck==='1800johan'?9:12, end:18, dmg:15, bkb:0.22, kbg:0.0042, ang:36, rx:0.95, ry:1.00, rw:1.45, rh:1.05, heavy:true, armor:(ck==='boofy2x'||ck==='1800johan'), tipper:(ck==='hidekidocs'), arc:{r:1.15*rm, rot:0.0, c:arcCol} }));
+  if (m === 'usmash') return applyBottle(scaleM({ dur:32, start:9,  end:16, dmg:15, bkb:0.21, kbg:0.0040, ang:88, rx:0.08, ry:1.60, rw:1.45, rh:1.45, heavy:true, armor:(ck==='1800johan'), arc:{r:1.18*rm, rot:1.57, c:arcCol} }));
+  if (m === 'dsmash') return applyBottle(scaleM({ dur:32, start:8,  end:16, dmg:13, bkb:0.20, kbg:0.0036, ang:30, rx:0.0, ry:0.48, rw:2.35, rh:0.75, heavy:true, armor:(ck==='boofy2x'||ck==='1800johan'), bothSides:true, arc:{r:1.25*rm, rot:-1.57, c:arcCol} }));
+  if (m === 'nair')   return applyBottle(scaleM({ dur:24, start:ck==='rizzgum'||ck==='1800johan'?2:4,  end:16, dmg:7.5,bkb:0.14, kbg:0.0020, ang:42,  rx:0.0,  ry:0.92, rw:1.60, rh:1.45, armor:(ck==='boofy2x'), bothSides:true, arc:{r:1.0*rm, rot:0.0, c:ck==='hidekidocs'?0x38bdf8:0xffffff} }));
+  if (m === 'fair')   return applyBottle(scaleM({ dur:22, start:5,  end:12, dmg:10, bkb:0.17, kbg:0.0028, ang:ck==='1800johan'?-65:40, rx:0.85, ry:0.92, rw:1.20, rh:0.95, tipper:(ck==='hidekidocs'), arc:{r:0.95*rm, rot:0.0, c:arcCol} }));
+  if (m === 'bair')   return applyBottle(scaleM({ dur:22, start:ck==='ametikin'||ck==='nater4l'?4:6,  end:13, dmg:11.5,bkb:0.18, kbg:0.0031, ang:ck==='boofy2x'?-75:145, rx:-0.88,ry:0.92, rw:1.25, rh:0.95, tipper:(ck==='hidekidocs'), arc:{r:0.95*rm, rot:3.14, c:arcCol} }));
+  if (m === 'uair')   return applyBottle(scaleM({ dur:21, start:4,  end:11, dmg:8.5,bkb:0.16, kbg:0.0026, ang:82,  rx:0.05, ry:1.60, rw:1.45, rh:1.20, arc:{r:1.05*rm, rot:1.57, c:ck==='nater4l'?0xf43f5e:0x93c5fd} }));
+  if (m === 'dair')   return applyBottle(scaleM({ dur:26, start:6,  end:16, dmg:11, bkb:0.17, kbg:0.0030, ang:(ck==='ametikin'||ck==='rizzgum'||ck==='boofy2x')?-80:-68, rx:0.0, ry:0.25, rw:1.15, rh:0.95, arc:{r:0.95*rm, rot:-1.57, c:arcCol} }));
 
   if (m === 'fs_startup') return { dur: ck === 'ultradan' ? 16 : (ck === 'boofy2x' ? 28 : 22) };
 
@@ -5124,22 +5703,19 @@ function updateFinalSmashStartup(f, inp) {
       checkBox(f.x - 0.4, f.x + f.facing * 5.6, f.y - 0.6, f.y + 2.6);
     } else f.vx *= 0.7;
     if (mf === 14 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
-  } else if (ck === 'hidekidocs') {
-    if (mf >= 4 && mf <= 15) {
-      f.vx = f.facing * 0.38; f.vy = 0;
-      if (mf % 3 === 0) spawnSlashArc(f.x + f.facing*1.2, f.y + 1.0, f.facing, 0x38bdf8, 1.4, 0, 0.2, 8);
-      checkBox(f.x - 0.8, f.x + f.facing * 2.4, f.y - 0.4, f.y + 2.2);
-    } else f.vx *= 0.7;
-    if (mf === 16 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
+  } else if (ck === 'hidekidocs' || ck === 'joshtwoh') {
+    f.vx *= 0.5; f.vy = 0;
+    if (mf === 2) { triggerFinalSmashWithTargets(f, []); return; }
   } else if (ck === 'ametikin') {
     f.vx *= 0.5; f.vy = 0;
-    if (mf === 5) {
-      const beamMesh = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.6, 0.6), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85 }));
-      beamMesh.position.set(f.x + f.facing * 3.9, f.y + 1.05, 0.3);
-      scene.add(beamMesh); vfxList.push({ mesh: beamMesh, life: 12, maxLife: 12, type: 'ring', scaleSpeed: 0.01 });
+    if (mf >= 2 && mf <= 12) {
+      checkBox(f.x - 0.6, f.x + f.facing * 6.4, f.y - 0.6, f.y + 2.6);
     }
-    if (mf >= 5 && mf <= 14) checkBox(f.x, f.x + f.facing * 7.8, f.y - 0.3, f.y + 2.4);
-    if (mf === 15 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
+    if (mf === 13) {
+      if (f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
+      spawnTextPopupSprite('MOMMY', f.x + f.facing * 0.8, f.y + 1.2, f.facing * 0.28, 0, 0.9 * protoConfig.ametikin.glow, '#fbcfe8', '#000000', '#ec4899', 26);
+      SFX.mommyShout();
+    }
   } else if (ck === 'rizzgum') {
     f.vx *= 0.6; f.vy = 0;
     if (mf === 5) {
@@ -5159,15 +5735,7 @@ function updateFinalSmashStartup(f, inp) {
     if (mf >= 5 && mf <= 14) checkBox(f.x + f.facing * 0.3, f.x + f.facing * 6.8, f.y - 0.4, f.y + 2.6);
     if (mf === 15 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
   } else if (ck === 'joshtwoh') {
-    f.vx *= 0.6; f.vy = 0;
-    if (mf === 5) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.9, 6.2, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.62, side: THREE.DoubleSide }));
-      cone.rotation.z = f.facing > 0 ? Math.PI/2 : -Math.PI/2;
-      cone.position.set(f.x + f.facing * 3.2, f.y + 1.05, 0.3);
-      scene.add(cone); vfxList.push({ mesh: cone, life: 12, maxLife: 12, type: 'ring', scaleSpeed: 0.02 });
-    }
-    if (mf >= 5 && mf <= 14) checkBox(f.x, f.x + f.facing * 6.5, f.y - 0.4, f.y + 2.6);
-    if (mf === 15 && f.fsTargets.length > 0) { triggerFinalSmashWithTargets(f, f.fsTargets); return; }
+    /* joshtwoh handled above */
   } else if (ck === 'boofy2x') {
     if (mf === 2) { f.vy = 0.40; f.grounded = false; }
     if (mf >= 2 && mf <= 12) {
@@ -5201,7 +5769,27 @@ function updateMove(f, inp) {
   }
 
   f.superArmor = !!md.armor && f.moveFrame >= 3 && f.moveFrame <= (md.end || 20);
-  if (md.arc && f.moveFrame === md.start) spawnSlashArc(f.x + f.facing * (md.rx*0.65), f.y + md.ry, f.facing, md.arc.c, md.arc.r, md.arc.rot, f.move==='dsmash'?1.2:0.2, 9);
+  // BABY_DASH_THRUST_AND_SLAM_VFX
+  const isBabyJoshAtk = (f.charKey === 'joshtwoh' && f.babyTimer > 0);
+  if (md.arc && f.moveFrame === md.start) {
+    const yFix = md.arc.rot === 1.57 ? -0.42 : (md.arc.rot === -1.57 ? 0.42 : 0);
+    const tilt = (f.move === 'dsmash' || (isBabyJoshAtk && (f.move === 'jab1' || f.move === 'jab2'))) ? 1.18 : 0.0;
+    spawnSlashArc(f.x + f.facing * (md.rx * 0.65), f.y + md.ry + yFix, f.facing, md.arc.c, md.arc.r, md.arc.rot, tilt, 9);
+  }
+  if (isBabyJoshAtk && f.move === 'dash' && f.moveFrame >= 4 && f.moveFrame <= 12 && f.moveFrame % 2 === 0) {
+    const pokeRing = new THREE.Mesh(new THREE.TorusGeometry(0.45 * protoConfig.josh.bottleSize, 0.055, 6, 16), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }));
+    pokeRing.rotation.y = Math.PI / 2; pokeRing.position.set(f.x + f.facing * (1.2 + f.moveFrame * 0.14), f.y + 0.85, 0.25);
+    scene.add(pokeRing); vfxList.push({ mesh: pokeRing, life: 9, maxLife: 9, type: 'ring', scaleSpeed: 0.09 });
+  }
+  // BABY_JAB3_LUNGE_HOP
+  if (isBabyJoshAtk && f.move === 'jab3') {
+    if (f.moveFrame === 1) { f.vy = 0.145; f.grounded = false; f.vx = f.facing * 0.20; }
+    else if (f.moveFrame >= 2 && f.moveFrame <= 9) { f.vx = f.facing * 0.17; }
+    if (f.moveFrame === Math.round(md.dur * 0.52)) {
+      spawnShockRing(f.x + f.facing * (1.3 * protoConfig.josh.bottleSize), f.y + 0.06, 0x38bdf8, 0.24, 14);
+      SFX.hitHeavy();
+    }
+  }
   if (!f.grounded && ['nair','fair','bair','uair','dair'].includes(f.move)) {
     if (inp.left) f.vx = Math.max(-f.stats.airSpeed, f.vx - f.stats.airAccel);
     if (inp.right) f.vx = Math.min(f.stats.airSpeed, f.vx + f.stats.airAccel);
@@ -5244,7 +5832,7 @@ function updateMove(f, inp) {
       f.vx = f.facing * 0.26;
       if (f.moveFrame%4===0) spawnShockRing(f.x, f.y+0.1, 0xf43f5e, 0.07, 7);
     }
-    else if (ck === '1800johan') { if (f.moveFrame >= 4 && f.moveFrame <= 16) { f.vx = f.facing * 0.27; f.vy = Math.max(f.vy, 0.02); } }
+    else if (ck === '1800johan') { if (f.moveFrame >= 4 && f.moveFrame <= 16) { f.vx = f.facing * 0.27; f.vy = Math.max(f.vy, 0.02); spawnJohanSideBTrail(f.x, f.y, f.facing, f.moveFrame); } }
     else if (ck === 'hidekidocs' && f.moveFrame === 7) {
       const hw = state.stage.halfW;
       let nx = f.x + f.facing * 2.2;
@@ -5285,6 +5873,7 @@ function updateMove(f, inp) {
         if (inp.left) f.vx = Math.max(-0.15, f.vx - 0.010);
         if (inp.right) f.vx = Math.min(0.15, f.vx + 0.010);
       }
+      if (f.moveFrame >= 3 && f.moveFrame <= 22) spawnJohanUpBSpiral(f.x, f.y, f.moveFrame);
       if (f.moveFrame === 23) spawnShockRing(f.x, f.y + 1.8, 0xfacc15, 0.16, 10);
       if (f.moveFrame > 3) f.vy = Math.max(f.stats.fallSpeed, f.vy + f.stats.gravity * (f.vy > 0 ? 0.72 : 0.90));
     }
@@ -5426,6 +6015,14 @@ function updateFighter(f, inp) {
   if (f.charKey === 'nater4l' && f.rizzGauge >= 100) {
     f.rizzGauge = Math.max(0, f.rizzGauge - 0.065);
     if (state.frame % 10 === 0 && f.state !== 'dead') spawnMiniHeartBurst(f.x, f.y + 1.0, 1);
+  }
+  if (f.babyTimer > 0) {
+    f.babyTimer--;
+    f.invuln = Math.max(f.invuln, 2);
+    if (f.state !== 'dead' && state.frame % Math.max(1, Math.round(3 / protoConfig.josh.particles)) === 0) {
+      spawnBlueFlameParticle(f.x, f.y, 0.55, protoConfig.josh.glow);
+    }
+    if (f.babyTimer === 0) { f.invuln = 0; f.superArmor = false; }
   }
   if (f.hasFinalSmash && f.state !== 'dead' && state.frame % 3 === 0) {
     spawnPurpleAuraParticle(f.x, f.y, 0.55, 0.06);
@@ -5886,8 +6483,65 @@ function animateFighterRig(f) {
   const r = f.rig;
   const ck = f.charKey;
   r.root.position.set(f.x, f.y, 0);
-  r.root.visible = (f.state !== 'dead') && !(f.invuln > 0 && Math.floor(state.frame / 3) % 2 === 0);
+  r.armR.shoulder.position.z = 0;
+  const noFlicker = f.babyTimer > 0 || (f.state === 'attack' && (f.move === 'finalsmash' || f.move === 'fs_startup'));
+  r.root.visible = (f.state !== 'dead') && (noFlicker || !(f.invuln > 0 && Math.floor(state.frame / 3) % 2 === 0));
   r.shieldGroup.visible = f.state === 'shield';
+  if (f.charKey === 'joshtwoh') {
+    if (f.babyTimer > 0) {
+      const bp = protoConfig.josh.proto;
+      r.model.scale.setScalar(f.stats.scale * (bp === 3 ? 0.52 : 0.58));
+      r.head.scale.setScalar(bp === 3 ? 1.65 : 1.48);
+    } else if (!(f.state === 'attack' && f.move === 'finalsmash')) {
+      r.model.scale.setScalar(f.stats.scale);
+      r.head.scale.setScalar(1);
+    }
+  }
+  if (r.pacifierMouth && !(f.state === 'attack' && f.move === 'finalsmash')) {
+    r.pacifierMouth.visible = (f.babyTimer > 0 && f.state !== 'dead');
+    if (r.pacifierMouth.visible) r.pacifierMouth.scale.setScalar(0.68);
+  }
+  if (r.giantBottle) {
+    const cfg = protoConfig.josh;
+    const showB = (f.babyTimer > 0 && f.state === 'attack' && !['nb','sb','ub','db','fs_startup','finalsmash'].includes(f.move));
+    r.giantBottle.visible = showB;
+    if (showB) {
+      r.giantBottle.scale.setScalar(cfg.bottleSize);
+      const bu = r.giantBottle.userData;
+      if (bu && bu.collar) {
+        bu.collar.material.color.setHex(cfg.proto === 1 ? 0x60a5fa : (cfg.proto === 2 ? 0x06b6d4 : 0xa855f7));
+        bu.collar.material.emissive.setHex(cfg.proto === 1 ? 0x1d4ed8 : (cfg.proto === 2 ? 0x0284c7 : 0x7e22ce));
+        bu.collar.material.emissiveIntensity = 0.35 * cfg.glow;
+      }
+      if (bu && bu.milkCore) bu.milkCore.material.color.setHex(cfg.proto === 3 ? 0xe0e7ff : 0xffffff);
+      if (cfg.proto >= 2 && f.moveFrame === 4) spawnShockRing(f.x + f.facing * 1.1, f.y + 0.95, cfg.proto === 3 ? 0xc084fc : 0x38bdf8, 0.16 * cfg.glow, 10);
+    }
+  }
+  if (r.babyFlameGroup) {
+    const cfg = protoConfig.josh;
+    r.babyFlameGroup.visible = (f.babyTimer > 0 && f.state !== 'dead');
+    if (r.babyFlameGroup.visible && r.babyFlameGroup.userData.cones) {
+      const flm = cfg.motion, bp = cfg.proto;
+      const rCount = Math.max(0, Math.min(24, Math.round(cfg.ringCount)));
+      const rad = bp === 1 ? 0.56 : (bp === 2 ? 0.68 : 0.84);
+      r.babyFlameGroup.rotation.y += (bp === 1 ? 0.08 : (bp === 2 ? 0.16 : 0.22)) * flm;
+      r.babyFlameGroup.userData.cones.forEach((fc, idx) => {
+        fc.visible = idx < rCount;
+        if (!fc.visible) return;
+        const a = (idx / Math.max(1, rCount)) * Math.PI * 2;
+        fc.position.set(Math.cos(a) * rad, 0.22 + (bp === 2 ? (idx % 2) * 0.22 : (bp === 3 ? 0.18 : 0)), Math.sin(a) * rad * 0.88);
+        const col = bp === 1 ? 0x38bdf8 : (bp === 2 ? (idx % 2 === 0 ? 0x2563eb : 0x93c5fd) : (idx % 3 === 0 ? 0xffffff : (idx % 2 === 0 ? 0xc084fc : 0x38bdf8)));
+        fc.material.color.setHex(col);
+        const hMult = bp === 1 ? 0.72 : (bp === 2 ? 1.28 : 1.55);
+        fc.scale.set(0.75 + cfg.glow * 0.28, (hMult + Math.abs(Math.sin(state.frame * 0.34 * flm + idx)) * 0.65) * cfg.glow, 0.75 + cfg.glow * 0.28);
+      });
+      if (r.babyFlameGroup.userData.halo) {
+        r.babyFlameGroup.userData.halo.visible = (bp === 3);
+        r.babyFlameGroup.userData.halo.rotation.z += 0.18 * flm;
+        r.babyFlameGroup.userData.halo.scale.setScalar(0.85 + cfg.glow * 0.22);
+      }
+    }
+  }
   if (r.shieldGroup.visible) { r.shieldGroup.scale.setScalar(0.55 + (f.shieldHP / 100) * 0.5); r.shieldGroup.rotation.y += 0.04; }
 
   const hasFS = !!f.hasFinalSmash && f.state !== 'dead';
@@ -6454,6 +7108,120 @@ function animateFighterRig(f) {
     r.head.userData.locs.forEach((loc, i) => { loc.rotation.z = sway * (i % 2 === 0 ? 1 : 0.7); loc.rotation.x = Math.min(0.35, Math.abs(f.vy) * 0.85); });
   }
   if (r.goldChain) r.goldChain.rotation.x = Math.max(-0.2, Math.min(0.5, -f.vy * 1.2 + Math.abs(f.vx) * 1.1));
+  applyBabyBottleSwingPose(f);
+}
+
+function applyBabyBottleSwingPose(f) {
+  // BABY_SWING_POSE_V2
+  if (f.charKey !== 'joshtwoh' || f.babyTimer <= 0 || f.state !== 'attack') return;
+  if (['nb','sb','ub','db','fs_startup','finalsmash'].includes(f.move)) return;
+  const r = f.rig, m = f.move, mf = f.moveFrame;
+  const cfg = protoConfig.josh;
+  const md = getMoveData(f), dur = Math.max(8, md.dur || 16);
+  const p = Math.min(1, mf / dur);
+  const ease = 1 - Math.pow(1 - p, 2);
+  const halfSw = ((cfg.jabSweep || 125) * Math.PI / 180) * 0.5;
+  const degToShRX = (deg) => -(Math.PI * 0.5) - (deg * Math.PI / 180);
+  let hipsY = 0.96, torsoX = 0.03, torsoY = 0;
+  let shRX = -1.78, shRY = 0, shRZ = 0.18, elRX = -0.12, thrustZ = 0;
+  let shLX = -1.48, shLZ = 0.26, elLX = -0.62;
+  if (m === 'jab1') {
+    torsoY = lerp(-halfSw, halfSw, ease);
+    shRX = degToShRX(cfg.jab1Pitch);
+    shRZ = lerp(0.32, -0.12, ease);
+    elRX = -0.08;
+  } else if (m === 'jab2') {
+    torsoY = lerp(halfSw, -halfSw, ease);
+    shRX = degToShRX(cfg.jab2Pitch);
+    shRZ = lerp(-0.12, 0.34, ease);
+    elRX = -0.08;
+  } else if (m === 'jab3') {
+    // BABY_JAB3_INSTANT_SLAM
+    const sA = degToShRX(cfg.jab3Start);
+    const eA = degToShRX(cfg.jab3End);
+    if (p < 0.52) { const sp = p / 0.52; shRX = lerp(sA, eA, sp * sp); torsoX = lerp(-0.10, 0.24, sp); }
+    else { shRX = eA; torsoX = 0.24; }
+    elRX = -0.06; shRZ = 0.06;
+  } else if (m === 'dash') {
+    hipsY = 0.95; torsoX = p < 0.18 ? -0.08 : 0.16; torsoY = 0;
+    shRX = -1.57; elRX = 0; shRZ = 0.04;
+    thrustZ = p < 0.18 ? lerp(0, -0.14, p / 0.18) : (p < 0.62 ? lerp(-0.14, 0.44, (p - 0.18) / 0.44) : lerp(0.44, 0, (p - 0.62) / 0.38));
+    shLX = -1.35; elLX = -0.85;
+  } else if (m === 'ftilt') {
+    torsoY = lerp(-halfSw, halfSw, ease); shRX = degToShRX(12); elRX = -0.10;
+  } else if (m === 'dtilt') {
+    hipsY = 0.90; torsoY = lerp(-halfSw, halfSw, ease); shRX = degToShRX(4); elRX = -0.08;
+  } else if (m === 'utilt' || m === 'uair' || m === 'usmash') {
+    r.model.rotation.y = f.facing > 0 ? 1.52 : -1.52;
+    shRX = lerp(degToShRX(10), degToShRX(125), ease); elRX = -0.08; torsoX = -0.14;
+  } else if (m === 'fsmash') {
+    torsoY = p < 0.36 ? -halfSw * 1.15 : lerp(-halfSw * 1.15, halfSw * 1.15, (p - 0.36) / 0.64);
+    shRX = degToShRX(10); elRX = -0.10;
+  } else if (m === 'dsmash') {
+    hipsY = 0.92; r.model.rotation.y += 0.56; shRX = degToShRX(8); elRX = -0.08;
+  } else if (m === 'nair' || m === 'fair' || m === 'bair') {
+    torsoY = lerp(-halfSw, halfSw, ease); shRX = degToShRX(10); elRX = -0.10;
+  } else if (m === 'dair') {
+    r.model.rotation.y = f.facing > 0 ? 1.57 : -1.57;
+    const halfDair = ((cfg.dairArc || 0.75) * Math.PI) * 0.5;
+    shRX = lerp(-halfDair, halfDair, ease);
+    shRZ = 0.04; elRX = 0;
+    torsoX = 0.10;
+    shLX = -0.6; shLZ = -0.35; elLX = -0.5;
+  }
+  r.hips.position.y = hipsY;
+  r.torso.rotation.set(torsoX, torsoY, 0);
+  r.armR.shoulder.position.z = thrustZ;
+  r.armR.shoulder.rotation.set(shRX, shRY, shRZ); r.armR.elbow.rotation.set(elRX, 0, 0);
+  r.armL.shoulder.rotation.set(shLX, 0, shLZ); r.armL.elbow.rotation.set(elLX, 0, 0);
+  r.legL.hip.rotation.x = -0.16; r.legL.knee.rotation.x = 0.24;
+  r.legR.hip.rotation.x = 0.16; r.legR.knee.rotation.x = 0.20;
+}
+
+function animateCutsceneRigOverride(f, cs) {
+  const r = f.rig, ck = cs.charKey, age = cs.totalDur - cs.timer;
+  if (ck === 'ametikin') {
+    if (age < 76) {
+      const pad = Math.sin(age * 0.85 * protoConfig.ametikin.motion);
+      r.hips.position.y = 0.42; r.torso.rotation.set(1.38, 0, 0); r.head.rotation.set(-0.95, 0, 0);
+      r.armL.shoulder.rotation.set(-1.35 + pad * 0.38, 0, -0.18); r.armL.elbow.rotation.set(-0.25, 0, 0);
+      r.armR.shoulder.rotation.set(-1.35 - pad * 0.38, 0, 0.18); r.armR.elbow.rotation.set(-0.25, 0, 0);
+      r.legL.hip.rotation.x = -0.35 - pad * 0.45; r.legL.knee.rotation.x = 0.9;
+      r.legR.hip.rotation.x = -0.35 + pad * 0.45; r.legR.knee.rotation.x = 0.9;
+    } else {
+      const paw = Math.sin((age - 76) * 0.65) * 0.32;
+      r.hips.position.y = 0.56; r.torso.rotation.set(-0.12, 0, 0); r.head.rotation.set(-0.20, 0, 0);
+      r.legL.hip.rotation.x = -0.22; r.legL.knee.rotation.x = 1.85;
+      r.legR.hip.rotation.x = -0.22; r.legR.knee.rotation.x = 1.85;
+      r.armL.shoulder.rotation.set(-1.28, 0, -0.22); r.armL.elbow.rotation.set(-0.95 + paw, 0, 0);
+      r.armR.shoulder.rotation.set(-1.28, 0, 0.22); r.armR.elbow.rotation.set(-0.95 - paw, 0, 0);
+    }
+  } else if (ck === 'hidekidocs') {
+    if (r.flagBlade) r.flagBlade.visible = false;
+    if (age < 40) {
+      r.model.rotation.y = age * 0.58 * protoConfig.hideki.motion;
+      r.torso.rotation.set(0.12, 0, 0);
+      r.armL.shoulder.rotation.set(-0.15, 0, -1.25); r.armL.elbow.rotation.set(-0.2, 0, 0);
+      r.armR.shoulder.rotation.set(-0.15, 0, 1.25); r.armR.elbow.rotation.set(-0.2, 0, 0);
+    } else {
+      r.model.rotation.y = 0.0; r.hips.position.y = 0.88;
+      r.torso.rotation.set(-0.22, 0, 0); r.head.rotation.set(-0.12, 0, 0);
+      r.armL.shoulder.rotation.set(0, 0.25, -1.48); r.armL.elbow.rotation.set(-0.20, 0, -1.55);
+      r.armR.shoulder.rotation.set(0, -0.25, 1.48); r.armR.elbow.rotation.set(-0.20, 0, 1.55);
+      r.legL.hip.rotation.x = -0.28; r.legL.knee.rotation.x = 0.42;
+      r.legR.hip.rotation.x = -0.28; r.legR.knee.rotation.x = 0.42;
+    }
+  } else if (ck === 'joshtwoh') {
+    r.model.rotation.y = 0.14;
+    if (age < 22) {
+      r.armR.shoulder.rotation.set(-1.35, 0, 0.52); r.armR.elbow.rotation.set(-0.32, 0, 0);
+      r.armL.shoulder.rotation.set(-0.3, 0, -0.38); r.armL.elbow.rotation.set(-0.4, 0, 0);
+    } else if (age < 54) {
+      const suck = Math.sin(age * 0.65) * 0.07;
+      r.armR.shoulder.rotation.set(-1.72 + suck, -0.25, 0.24); r.armR.elbow.rotation.set(-1.35, 0, 0);
+      r.head.rotation.x = 0.08 + suck;
+    }
+  }
 }
 
 function updateSmashCamera() {
@@ -6466,6 +7234,30 @@ function updateSmashCamera() {
       camState.x = lerp(camState.x, focusX, 0.12);
       camState.y = lerp(camState.y, focusY, 0.12);
       camState.z = lerp(camState.z, targetZ, 0.12);
+      const sx = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      const sy = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      camera.position.set(camState.x + sx, camState.y + 0.45 + sy, camState.z);
+      camera.lookAt(camState.x, camState.y + 0.25, 0);
+      return;
+    }
+    if (cs.charKey === 'hidekidocs' || cs.charKey === 'joshtwoh') {
+      const f = cs.owner, age = cs.totalDur - cs.timer;
+      const zDist = cs.charKey === 'hidekidocs' ? (age >= 68 ? 9.8 : 4.1) : (age >= 54 ? 6.4 : 3.4);
+      camState.x = lerp(camState.x, f.x, 0.14);
+      camState.y = lerp(camState.y, f.y + 0.85, 0.14);
+      camState.z = lerp(camState.z, zDist, 0.12);
+      const sx = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      const sy = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
+      camera.position.set(camState.x + sx, camState.y + 0.45 + sy, camState.z);
+      camera.lookAt(camState.x, camState.y + 0.25, 0);
+      return;
+    }
+    if (cs.charKey === 'ametikin' && protoConfig.ametikin.proto === 3) {
+      const age = cs.totalDur - cs.timer;
+      const focusX = age < 76 ? cs.cx : lerp(cs.cx, cs.owner.x, 0.4);
+      camState.x = lerp(camState.x, focusX, 0.14);
+      camState.y = lerp(camState.y, cs.cy + 0.9, 0.14);
+      camState.z = lerp(camState.z, age < 76 ? 6.2 : 7.6, 0.12);
       const sx = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
       const sy = state.shake > 0.01 ? (Math.random()-0.5) * state.shake : 0;
       camera.position.set(camState.x + sx, camState.y + 0.45 + sy, camState.z);
@@ -6537,6 +7329,12 @@ function drawHUD() {
   const W = hudCanvas.width, H = hudCanvas.height;
   hctx.clearRect(0, 0, W, H);
 
+  if ((state.yellowFlashTimer || 0) > 0) {
+    state.yellowFlashTimer--;
+    const yA = Math.min(0.92, (state.yellowFlashTimer / 14) * 0.92);
+    hctx.fillStyle = `rgba(254, 240, 138, ${yA})`;
+    hctx.fillRect(0, 0, W, H);
+  }
   if (state.impactFrameTimer > 0) {
     state.impactFrameTimer--;
     const ix = state.impactScreenPos.x * W, iy = state.impactScreenPos.y * H;
@@ -6683,6 +7481,12 @@ function drawHUD() {
     hctx.restore();
   });
 
+  if (state.paused) {
+    hctx.fillStyle = 'rgba(15, 23, 42, 0.85)'; hctx.fillRect(14, 12, 165, 28);
+    hctx.strokeStyle = '#38bdf8'; hctx.lineWidth = 2; hctx.strokeRect(14, 12, 165, 28);
+    hctx.fillStyle = '#7dd3fc'; hctx.font = '900 13px sans-serif'; hctx.textAlign = 'center';
+    hctx.fillText('PAUSED (P / ] +1f)', 96, 30);
+  }
   hctx.textAlign = 'center';
   if (state.countdown > 0) {
     const word = state.countdown > 90 ? 'READY' : (state.countdown > 45 ? 'SET' : 'RIZZ!');
@@ -7339,6 +8143,11 @@ function tick() {
     return;
   }
   if (state.screen !== 'play') return;
+  if (state.paused && !state.stepOnce) {
+    for (const k in justPressed) justPressed[k] = false;
+    return;
+  }
+  state.stepOnce = false;
 
   updateStageAnimations();
 
@@ -7437,7 +8246,9 @@ function tick() {
     const cs = state.finalSmashCutscene;
     if (cs) {
       animateFighterRig(cs.owner);
-      cs.opps.forEach(o => animateFighterRig(o));
+      animateCutsceneRigOverride(cs.owner, cs);
+      if (cs.charKey === 'hidekidocs' || cs.charKey === 'ametikin') state.fighters.forEach(o => { if (o.id !== cs.owner.id) animateFighterRig(o); });
+      else cs.opps.forEach(o => animateFighterRig(o));
     }
     updateSmashCamera();
     if (net.connected && net.role === 'host' && state.frame % 2 === 0) broadcastHostSnapshot();
@@ -7464,6 +8275,7 @@ function tick() {
     updateFighter(f, inp);
   }
   updateWorldObjects();
+  updateBabyStageLighting();
   state.fighters.forEach(animateFighterRig);
   updateSmashCamera();
 
