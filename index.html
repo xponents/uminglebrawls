@@ -560,6 +560,13 @@
       <div class="css-banner-title">SMASH</div>
 
       <div class="css-bar-group">
+        <span>MODE:</span>
+        <button id="btn1P" class="m-btn active" onclick="setMode('1p')">1P + CPUs</button>
+        <button id="btn2P" class="m-btn" onclick="setMode('2p')">2P Local</button>
+        <button id="btnOnline" class="m-btn online-btn" onclick="openOnlineModal()">🌐 Online 8P</button>
+      </div>
+
+      <div class="css-bar-group">
         <span>FIGHTERS:</span>
         <button id="btnCnt1" class="m-btn" onclick="setFighterCount(1)">1</button>
         <button id="btnCnt2" class="m-btn active" onclick="setFighterCount(2)">2</button>
@@ -6331,7 +6338,7 @@ function broadcastHostSnapshot() {
       x: +f.x.toFixed(3), y: +f.y.toFixed(3), vx: +f.vx.toFixed(3), vy: +f.vy.toFixed(3),
       fc: f.facing, st: f.state, mv: f.move, mf: f.moveFrame,
       dj: f.usedDoubleJumpFlip ? 1 : 0, dt: f.djFlipTimer, jl: f.jumpsLeft, gr: f.grounded ? 1 : 0,
-      dmg: +f.damage.toFixed(1), stk: f.stocks, kos: f.kos, fl: f.falls, dd: Math.round(f.dmgDealt), dtk: Math.round(f.dmgTaken),
+      dmg: +f.damage.toFixed(1), stk: f.stocks, kos: f.kos, fl: f.falls, dd: Math.round(f.dmgDealt), dtk: Math.round(f.dmgTaken), bt: f.babyTimer,
       inv: f.invuln, fs: f.hasFinalSmash, rz: Math.round(f.rizzGauge),
       da: f.docAmmo, dr: f.docReload, rv: +f.revengeBuff.toFixed(2), sh: Math.round(f.shieldHP)
     }))
@@ -6404,6 +6411,7 @@ function applyHostSnapshot(snap) {
     f.damage = sf.dmg; f.stocks = sf.stk; f.kos = sf.kos; f.dmgDealt = sf.dd;
     if (typeof sf.fl === 'number') f.falls = sf.fl;
     if (typeof sf.dtk === 'number') f.dmgTaken = sf.dtk;
+    if (typeof sf.bt === 'number') f.babyTimer = sf.bt;
     f.invuln = sf.inv; f.hasFinalSmash = sf.fs; f.rizzGauge = sf.rz;
     f.docAmmo = sf.da; f.docReload = sf.dr; f.revengeBuff = sf.rv; f.shieldHP = sf.sh;
   });
@@ -8171,7 +8179,12 @@ function tick() {
       if (state.matchEndTimer <= 0) { showVictorySequence(); return; }
     }
     if (state.shake > 0) state.shake *= 0.82;
-    if (state.finalSmashCutscene) updateFinalSmashCutscene();
+    if (state.finalSmashCutscene) {
+      updateFinalSmashCutscene();
+      const cs = state.finalSmashCutscene;
+      if (cs) { animateFighterRig(cs.owner); animateCutsceneRigOverride(cs.owner, cs); }
+    }
+    updateBabyStageLighting();
 
     state.fighters.forEach(f => {
       if (f.djFlipTimer > 0) f.djFlipTimer--;
