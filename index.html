@@ -2924,15 +2924,23 @@ pedDisc.position.set(0, -0.05, 0); cssScene.add(pedDisc);
 
 const cssSlotFlashTimers = new Array(8).fill(0);
 
+const cssRigByChar = {};
 let cssPreviewRigs = [];
+function getCSSPreviewRig(key) {
+  if (!cssRigByChar[key]) {
+    const rig = createFighterRig(key, cssScene, false);
+    rig.root.position.set(0, 0, 0);
+    rig.root.visible = false;
+    cssRigByChar[key] = rig;
+  }
+  return cssRigByChar[key];
+}
 function rebuildCSSPreviewRigs() {
-  cssPreviewRigs.forEach(r => cssScene.remove(r.root));
+  for (const k in cssRigByChar) cssRigByChar[k].root.visible = false;
   cssPreviewRigs = [];
   for (let i = 0; i < gameConfig.fighterCount; i++) {
     const key = gameConfig.slotChars[i] || ROSTER_ORDER[i % ROSTER_ORDER.length];
-    const rig = createFighterRig(key, cssScene, false);
-    rig.root.position.set(0, 0, 0);
-    cssPreviewRigs.push(rig);
+    cssPreviewRigs.push(getCSSPreviewRig(key));
   }
 }
 
@@ -3973,7 +3981,7 @@ function build3DStage(type) {
   if (type === 'animecon') {
     ensureAnimeGirlThumbs();
     const ac = protoConfig.animecon, cp = ac.proto, sp = ac.spotlight, cl = ac.clutter;
-    const flatHW = 16.5;
+    const flatHW = 22.0;
     keyLight.shadow.camera.left = -22; keyLight.shadow.camera.right = 22; keyLight.shadow.camera.updateProjectionMatrix();
     hemiLight.intensity = 0.50 * sp; hemiLight.color.setHex(0xe879f9); hemiLight.groundColor.setHex(0x1e1b4b);
     keyLight.intensity = 1.48 * sp; keyLight.color.setHex(0xfde68a);
@@ -4229,7 +4237,7 @@ function build3DStage(type) {
       }
     }
     Object.assign(state.stageAnim, { tiktokers, irlDuo, carousels, bgVendors });
-    return { halfW: flatHW, plats: plats.map(p => ({ x1: p.x - p.w/2, x2: p.x + p.w/2, y: p.y, active: true })) };
+    return { halfW: flatHW, noLedge: true, plats: plats.map(p => ({ x1: p.x - p.w/2, x2: p.x + p.w/2, y: p.y, active: true })) };
   }
 
   // BATTLEFIELD STAGE
@@ -7408,7 +7416,7 @@ function checkCollisions(f, dropThrough, prevY=f.y) {
     }
   }
 
-  if (f.x > -hw - 0.34 && f.x < hw + 0.34 && f.y < -0.25 && f.y > -2.5) {
+  if (!st.noLedge && f.x > -hw - 0.34 && f.x < hw + 0.34 && f.y < -0.25 && f.y > -2.5) {
     if (f.y > -0.95 && f.x > -hw + 0.25 && f.x < hw - 0.25) {
       f.y = 0;
       if (f.vy < 0) f.vy = 0;
@@ -7419,7 +7427,7 @@ function checkCollisions(f, dropThrough, prevY=f.y) {
     }
   }
 
-  if (!onGround && f.vy < 0 && f.ledgeCooldown <= 0 && f.state !== 'hitstun' && f.state !== 'tumble') {
+  if (!st.noLedge && !onGround && f.vy < 0 && f.ledgeCooldown <= 0 && f.state !== 'hitstun' && f.state !== 'tumble') {
     if (Math.abs(f.x - (-hw)) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = -hw - 0.38; f.y = -1.15; f.facing = 1; f.ledgeSide = 1; f.jumpsLeft = 2; f.airSideBUsed = false; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.invuln = 35; return; }
     if (Math.abs(f.x - hw) < 0.65 && Math.abs(f.y - (-1.05)) < 0.85) { f.state = 'ledge'; f.x = hw + 0.38; f.y = -1.15; f.facing = -1; f.ledgeSide = -1; f.jumpsLeft = 2; f.airSideBUsed = false; f.usedDoubleJumpFlip = false; f.djFlipTimer = 0; f.invuln = 35; return; }
   }
@@ -9565,6 +9573,54 @@ function showStatsScreen() {
 let lastTime = 0, acc = 0, cssRot = 0;
 const STEP = 1000 / 60;
 
+function spawnClientMoveVFX(f) {
+  const m = f.move, mf = f.moveFrame, ck = f.charKey;
+  if (!f._cFxDone || f._cFxMove !== m || mf < f._cFxLastMf - 4) { f._cFxMove = m; f._cFxDone = new Set(); }
+  f._cFxLastMf = mf;
+  const once = (tag) => { if (f._cFxDone.has(tag)) return false; f._cFxDone.add(tag); return true; };
+  const md = getMoveData(f);
+  if (md.arc && mf >= md.start && mf <= md.end && once('arc')) {
+    const isBaby = (ck === 'joshtwoh' && f.babyTimer > 0);
+    const yFix = md.arc.rot === 1.57 ? -0.42 : (md.arc.rot === -1.57 ? 0.42 : 0);
+    const tilt = (m === 'dsmash' || (isBaby && (m === 'jab1' || m === 'jab2'))) ? 1.18 : 0.0;
+    spawnSlashArc(f.x + f.facing * (md.rx * 0.65), f.y + md.ry + yFix, f.facing, md.arc.c, md.arc.r, md.arc.rot, tilt, 9);
+  }
+  if (ck === 'joshtwoh' && f.babyTimer > 0) {
+    if (m === 'dash' && mf >= 4 && mf <= 12 && mf % 2 === 0 && once('bd' + mf)) {
+      const pokeRing = new THREE.Mesh(new THREE.TorusGeometry(0.45 * protoConfig.josh.bottleSize, 0.055, 6, 16), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }));
+      pokeRing.rotation.y = Math.PI / 2; pokeRing.position.set(f.x + f.facing * (1.2 + mf * 0.14), f.y + 0.85, 0.25);
+      scene.add(pokeRing); vfxList.push({ mesh: pokeRing, life: 9, maxLife: 9, type: 'ring', scaleSpeed: 0.09 });
+    } else if (m === 'jab3' && mf >= Math.round(md.dur * 0.52) && once('bj3')) {
+      spawnShockRing(f.x + f.facing * (1.3 * protoConfig.josh.bottleSize), f.y + 0.06, 0x38bdf8, 0.24, 14); SFX.hitHeavy();
+    }
+  }
+  if (m === 'dash' && mf % 3 === 0 && once('dsh' + mf)) spawnShockRing(f.x, f.y + 0.1, 0xe2e8f0, 0.05, 6);
+  if (m === 'fsmash' && ck === '1800johan' && mf >= 12 && once('jfs')) spawnShockRing(f.x + f.facing * 0.6, f.y + 1.0, 0x22c55e, 0.15, 8);
+  if (m === 'dsmash' && ck === 'boofy2x' && mf >= 8 && once('bds')) spawnShockRing(f.x, f.y + 0.1, 0x10b981, 0.26, 12);
+  if (m === 'dsmash' && ck === 'ultradan' && mf >= 8 && once('uds')) spawnShockRing(f.x, f.y + 0.1, 0xfacc15, 0.24, 12);
+  if (m === 'nb') {
+    if (ck === 'nater4l' && mf >= 9 && once('nnb')) { SFX.hingeSwipe(); spawnShockRing(f.x + f.facing * 0.65, f.y + 1.05, 0x4ade80, 0.12, 8); }
+    else if (ck === '1800johan' && mf >= 11 && once('jnb')) spawnShockRing(f.x + f.facing * 0.5, f.y + 1.0, 0xe63946, 0.14, 9);
+    else if (ck === 'hidekidocs' && mf >= 8 && once('hnb')) { spawnMeleeBurst(f.x + f.facing * 0.35, f.y + 1.15, true, false, 0xef4444); spawnShockRing(f.x + f.facing * 0.35, f.y + 1.15, 0xfca5a5, 0.24, 12); }
+    else if (ck === 'ultradan' && mf >= 9 && once('unb')) spawnShockRing(f.x, f.y + 1.0, 0xfacc15, 0.24, 14);
+  } else if (m === 'sb') {
+    if (ck === 'nater4l' && mf >= 3 && mf <= 16 && mf % 4 === 0 && once('nsb' + mf)) spawnShockRing(f.x, f.y + 0.1, 0xf43f5e, 0.07, 7);
+    else if (ck === '1800johan' && mf >= 4 && mf <= 16 && once('jsb' + mf)) spawnJohanSideBTrail(f.x, f.y, f.facing, mf);
+    else if (ck === 'hidekidocs' && mf >= 7 && once('hsb')) spawnShockRing(f.x, f.y + 0.9, 0x2563eb, 0.16, 9);
+  } else if (m === 'ub') {
+    if (ck === 'nater4l' && mf >= 4 && once('nub')) spawnSlashArc(f.x, f.y + 1.6, f.facing, 0xf8fafc, 1.1, 1.5, 0, 10);
+    else if (ck === '1800johan') {
+      if (mf >= 3 && mf <= 22 && once('jub' + mf)) spawnJohanUpBSpiral(f.x, f.y, mf);
+      if (mf >= 23 && once('jubend')) spawnShockRing(f.x, f.y + 1.8, 0xfacc15, 0.16, 10);
+    } else if (ck === 'ametikin' && mf < 8 && mf % 2 === 0 && once('aub' + mf)) spawnMeleeBurst(f.x, f.y + 0.9, false, false, 0xef4444);
+    else if (ck === 'joshtwoh' && mf >= 4 && once('joub')) spawnShockRing(f.x, f.y + 0.1, 0x0ea5e9, 0.18, 12);
+  } else if (m === 'fs_startup') {
+    if (once('fsinit')) { if (ck !== 'hidekidocs' && ck !== 'joshtwoh') SFX.finalSmashActivate(); spawnShockRing(f.x, f.y + 1.0, 0xc084fc, 0.25, 14); spawnMeleeBurst(f.x, f.y + 1.0, false, false, 0xd946ef); }
+    if (ck === '1800johan' && mf >= 4 && mf <= 16 && mf % 2 === 0 && once('jfss' + mf)) spawnShockRing(f.x + f.facing * 0.6, f.y + 1.0, 0x22c55e, 0.14, 7);
+    else if (ck === 'nater4l' && mf >= 6 && once('nfss')) spawnSlashArc(f.x + f.facing * 2.2, f.y + 1.0, f.facing, 0xf43f5e, 2.3, 0.1, 0.3, 12);
+    else if (ck === 'boofy2x' && mf >= 18 && once('bfss')) spawnShockRing(f.x, f.y + 0.1, 0x10b981, 0.48, 16);
+  }
+}
 function tick() {
   if (state.screen === 'title' || state.screen === 'css' || state.screen === 'sss') {
     cssRot += 0.02;
@@ -9630,15 +9686,14 @@ function tick() {
           f.netX += f.vx; if (!f.grounded) f.netY += f.vy;
           f.x = lerp(f.x + f.vx, f.netX, 0.34);
           f.y = lerp(f.y + f.vy, f.netY, 0.34);
-        if (f.state === 'attack' && f.move) {
-          f.moveFrame++;
-          const md = getMoveData(f);
-          if (md.arc && f.moveFrame === md.start) {
-            spawnSlashArc(f.x + f.facing * (md.rx*0.65), f.y + md.ry, f.facing, md.arc.c, md.arc.r, md.arc.rot, f.move==='dsmash'?1.2:0.2, 9);
-          }
+          if (f.charKey === 'nater4l' && f.rizzGauge >= 100 && state.frame % 10 === 0) spawnMiniHeartBurst(f.x, f.y + 1.0, 1);
+          if (f.babyTimer > 0 && state.frame % Math.max(1, Math.round(3 / protoConfig.josh.particles)) === 0) spawnBlueFlameParticle(f.x, f.y, 0.55, protoConfig.josh.glow);
+          if (f.state === 'attack' && f.move) {
+            f.moveFrame++;
+            spawnClientMoveVFX(f);
+          } else if (f._cFxMove) { f._cFxMove = null; }
         }
-      }
-      if (f.state === 'tumble' && state.frame % 3 === 0) spawnShockRing(f.x, f.y + 0.9, 0xffffff, 0.05, 7);
+        if (f.state === 'tumble' && state.frame % 3 === 0) spawnShockRing(f.x, f.y + 0.9, 0xffffff, 0.05, 7);
     });
 
     if (net.clientOrbMesh) { // CLIENT_60FPS_SMOOTH_AND_CS_POSE
@@ -9799,8 +9854,9 @@ function renderCSS3DPreviews() {
     const r = el.getBoundingClientRect();
     const vx = Math.floor(r.left), vy = Math.floor(h - r.bottom), vw = Math.floor(r.width), vh = Math.floor(r.height);
     if (vw > 0 && vh > 0) {
-      cssPreviewRigs.forEach((rig, idx) => { rig.root.visible = (idx === i); });
-      cssPreviewRigs[i].model.rotation.y = Math.sin(cssRot * 0.7 + i) * 0.48;
+      const activeRig = cssPreviewRigs[i];
+      for (const k in cssRigByChar) cssRigByChar[k].root.visible = (cssRigByChar[k] === activeRig);
+      activeRig.model.rotation.y = Math.sin(cssRot * 0.7 + i) * 0.48;
       if (cssSlotFlashTimers[i] > 0) {
         const fRatio = cssSlotFlashTimers[i] / 24;
         cssBackdrop.material.color.setHex(SLOT_COLORS[i].num).lerp(new THREE.Color(0xffffff), fRatio * 0.9);
